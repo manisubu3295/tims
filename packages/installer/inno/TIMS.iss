@@ -29,6 +29,13 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ; Windows 10 version 1809 or later (also covers Windows 11)
 MinVersion=10.0.17763
 WizardStyle=modern
+#ifdef IconFile
+SetupIconFile={#IconFile}
+#endif
+#ifdef Sign
+SignTool=tims
+SignedUninstaller=yes
+#endif
 Compression=lzma2/max
 SolidCompression=yes
 LZMANumBlockThreads=4
@@ -42,6 +49,16 @@ SetupLogging=yes
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[InstallDelete]
+; files of an older version that the new one no longer has (already set aside when upgrade.mjs ran)
+Type: filesandordirs; Name: "{app}\api"
+Type: filesandordirs; Name: "{app}\web"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\previous"
+Type: filesandordirs; Name: "{app}\services"
+Type: filesandordirs; Name: "{app}\node"
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -104,12 +121,25 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   rc: Integer;
+  app: String;
 begin
-  // Upgrade: stop the reader and the application so their files can be replaced. The database keeps running.
-  Exec(ExpandConstant('{sys}\sc.exe'), 'stop TIMS-Reader', '', SW_HIDE, ewWaitUntilTerminated, rc);
-  Exec(ExpandConstant('{sys}\sc.exe'), 'stop TIMS-API', '', SW_HIDE, ewWaitUntilTerminated, rc);
-  Sleep(3000);
   Result := '';
+  app := ExpandConstant('{app}');
+  if FileExists(app + '\runtime\upgrade.mjs') and FileExists(app + '\node\node.exe') then
+  begin
+    // Upgrade: save the data, stop TIMS and set the installed version aside, so a failed upgrade can go back.
+    if not Exec(app + '\node\node.exe', '"' + app + '\runtime\upgrade.mjs" prepare --app "' + app + '"', ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, rc) or (rc <> 0) then
+      Result := '{#AppName} could not save your data before the update, so nothing was changed. The installed version keeps working.' + #13#10#13#10 +
+        'Restart the PC and run Setup again. If it fails again, send this file to your support contact:' + #13#10 + ExpandConstant('{commonappdata}\TIMS\logs\install.log');
+  end
+  else
+  begin
+    // First install, or an upgrade cut off before the new files arrived: only make sure nothing is running.
+    Exec(ExpandConstant('{sys}\sc.exe'), 'stop TIMS-Reader', '', SW_HIDE, ewWaitUntilTerminated, rc);
+    Exec(ExpandConstant('{sys}\sc.exe'), 'stop TIMS-API', '', SW_HIDE, ewWaitUntilTerminated, rc);
+    Exec(ExpandConstant('{sys}\sc.exe'), 'stop TIMS-Database', '', SW_HIDE, ewWaitUntilTerminated, rc);
+    Sleep(3000);
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -125,6 +155,10 @@ begin
         '"' + ExpandConstant('{app}\runtime\configure.mjs') + '" --app "' + ExpandConstant('{app}') + '"',
         ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, rc) or (rc <> 0) then
     begin
+      if rc = 3 then
+        MsgBox('The update did not work, so {#AppName} went back to the version you had. Your data is as it was before the update.' + #13#10#13#10 +
+          'You can keep working. Please send this file to your support contact:' + #13#10 + logPath, mbError, MB_OK)
+      else
       MsgBox('{#AppName} was copied to this PC, but its database or background service could not be set up.' + #13#10#13#10 +
         'Restart the PC and run Setup again. Your data is not deleted.' + #13#10#13#10 +
         'If it fails again, send this file to your support contact:' + #13#10 + logPath,

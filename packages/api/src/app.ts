@@ -22,6 +22,8 @@ import { UploadsController } from "./punches/uploads.controller";
 import { ImportsController, MachinesController, SourcesController } from "./punches/machines.controller";
 import { EmployeesController, EnrolmentsController, PunchesController } from "./punches/employees.controller";
 import { tmpdir } from "node:os";
+import { BACKUP, BackupService, type BackupOptions } from "./backup/backup.service";
+import { BackupController } from "./backup/backup.controller";
 import { ReaderController } from "./reader/reader.controller";
 import { TimesheetService } from "./timesheet/timesheet.service";
 import { CorrectionsController, LeaveController, PeriodsController, TimesheetController } from "./timesheet/timesheet.controller";
@@ -33,7 +35,7 @@ import { SalarySummaryController } from "./salary/summary.controller";
 import { SalarySetupController } from "./salary/setup.controller";
 
 export const API_PREFIX = "api/v1";
-const VERSION: string = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8")).version;
+export const VERSION: string = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8")).version;
 
 @Controller("health")
 class HealthController {
@@ -48,16 +50,17 @@ class HealthController {
 
 @Module({})
 class AppModule {
-  static with(pool: Pool, uploadDir: string): DynamicModule {
+  static with(pool: Pool, uploadDir: string, backup: BackupOptions | undefined): DynamicModule {
     return {
       module: AppModule,
       imports: [DbModule.forPool(pool)],
       controllers: [HealthController, AuthController, SetupController, UsersController, AuditController,
         UploadsController, ReaderController, SourcesController, MachinesController, ImportsController, EmployeesController, EnrolmentsController, PunchesController,
         TimesheetController, CorrectionsController, LeaveController, PeriodsController, TimesheetSettingsController, ReportsController,
-        SalarySummaryController, SalaryRunsController, SalarySetupController],
+        SalarySummaryController, SalaryRunsController, SalarySetupController, ...(backup ? [BackupController] : [])],
       providers: [
         AuditService, SessionService, UploadsService, TimesheetService, SalaryService,
+        ...(backup ? [BackupService, { provide: BACKUP, useValue: backup }] : []),
         { provide: UPLOAD_DIR, useValue: uploadDir },
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: ErrorFilter },
@@ -66,14 +69,14 @@ class AppModule {
   }
 }
 
-export interface CreateAppOptions { pool: Pool; webDir: string | null; port: number; quiet?: boolean; dataDir?: string }
+export interface CreateAppOptions { pool: Pool; webDir: string | null; port: number; quiet?: boolean; dataDir?: string; backup?: BackupOptions }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export async function createApp(o: CreateAppOptions): Promise<NestFastifyApplication> {
   const adapter = new FastifyAdapter({ bodyLimit: 1024 * 1024, trustProxy: false });
   const uploadDir = join(o.dataDir ?? join(tmpdir(), "tims-data"), "uploads");
-  const app = await NestFactory.create<NestFastifyApplication>(AppModule.with(o.pool, uploadDir), adapter,
+  const app = await NestFactory.create<NestFastifyApplication>(AppModule.with(o.pool, uploadDir, o.backup), adapter,
     { logger: o.quiet ? false : ["error", "warn"] });
   app.setGlobalPrefix(API_PREFIX);
   const f = app.getHttpAdapter().getInstance();

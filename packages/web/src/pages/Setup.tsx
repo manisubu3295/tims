@@ -3,6 +3,7 @@ import { api, ApiError, type Me } from "../api";
 import { useAuth } from "../auth";
 import { LANGUAGES, useI18n, type Lang } from "../i18n/i18n";
 import { ErrorNotice, Field, Solo, SecretBox } from "../components/ui";
+import { Restore } from "./Backup";
 
 const TOTAL = 4;
 
@@ -18,8 +19,16 @@ export function Setup() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ me: Me; code: string } | null>(null);
   const [kept, setKept] = useState(false);
+  const [restoring, setRestoring] = useState(false);
 
   const steps = t("setup.stepOf", { n: step, total: TOTAL });
+
+  if (restoring) return (
+    <Solo>
+      <h1 className="lead">{t("backup.firstTitle")}</h1>
+      <Restore file={null} first onCancel={() => setRestoring(false)} />
+    </Solo>
+  );
 
   if (step === 1) {
     return (
@@ -38,7 +47,10 @@ export function Setup() {
               </label>
             ))}
           </fieldset>
-          <div className="actions"><button className="btn" type="submit">{t("common.continue")}</button></div>
+          <div className="actions">
+            <button className="btn" type="submit">{t("common.continue")}</button>
+            <button className="btn quiet" type="button" onClick={() => setRestoring(true)}>{t("backup.first")}</button>
+          </div>
         </form>
       </Solo>
     );

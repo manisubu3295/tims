@@ -131,7 +131,13 @@
     "seeToday": "See today",
     "todoReading": "Automatic reading of {name} has a problem",
     "todoReader": "Automatic reading has stopped on this PC",
-    "todoMachines": "New machines to check: {n}"
+    "todoMachines": "New machines to check: {n}",
+    "backup_not_set": "Backup is not set up. If this PC breaks, the data is lost",
+    "backup_failed": "The last backup did not work",
+    "backup_old": "No backup for more than 3 days",
+    "backup_no_copy": "No second copy of the backup for more than 7 days",
+    "backup_copy_failed": "The second copy of the backup cannot be stored. Is the USB disk connected?",
+    "backup_tell": "{text}. Tell your Admin."
   },
   "placeholder": {
     "attendance": "Attendance appears here once punches are read.",
@@ -150,7 +156,8 @@
     "rules": "Attendance rules",
     "leave": "Leave and holidays",
     "checklist": "Checklist",
-    "salary": "Salary setup"
+    "salary": "Salary setup",
+    "backup": "Backup"
   },
   "users": {
     "intro": "People who can sign in to TIMS on this PC.",
@@ -251,7 +258,11 @@
       "salary.employee_set": "Employee salary set",
       "salary.advance_added": "Advance recorded",
       "salary.advance_changed": "Advance recovery changed",
-      "salary.layout_saved": "Payroll file layout saved"
+      "salary.layout_saved": "Payroll file layout saved",
+      "backup.settings_changed": "Changed backup settings",
+      "backup.made": "Backup made",
+      "backup.restored": "Backup restored",
+      "support.exported": "Saved a support file"
     }
   },
   "account": {
@@ -355,7 +366,22 @@
     "mapping_needed": "TIMS does not know the columns of this file. Upload one such file by hand for this system and match its columns once.",
     "login_needed_again": "The stored password cannot be opened on this PC. Open Set up and type it again.",
     "range_not_for_folder": "A watched folder is read file by file, not by date.",
-    "source_is_manual": "This system is read by hand. Set up automatic reading first."
+    "source_is_manual": "This system is read by hand. Set up automatic reading first.",
+    "backup_not_ours": "This is not a TIMS backup file.",
+    "backup_damaged": "This backup is damaged or incomplete. Use another one.",
+    "backup_wrong_password": "This is not the password of this backup.",
+    "backup_password_needed": "This backup was made with another password. Type that password.",
+    "backup_password_again": "This PC can no longer open the stored backup password. Choose Change and set the password again.",
+    "backup_newer": "This backup was made by a newer version of TIMS. Update TIMS on this PC first.",
+    "backup_busy": "A backup or restore is already running. Wait a moment.",
+    "backup_not_set": "Set up the backup first.",
+    "backup_failed": "The backup could not be made. TIMS tries again in an hour. If it keeps failing, save the support file and ask for help.",
+    "restore_failed": "The backup could not be restored.",
+    "disk_full": "There is not enough free space on the disk. Delete files you no longer need, then try again.",
+    "folder_not_full": "Type the full path, such as E:\\TIMS backup.",
+    "folder_unreachable": "TIMS cannot store files in this folder. Check that the disk is connected, the other PC is on, and the folder exists.",
+    "same_disk": "This folder is on the same disk as TIMS. If that disk breaks, both copies are lost. Choose another disk.",
+    "copy_failed": "The backup is on this PC, but its second copy could not be stored. Check that the USB disk or the other PC is connected. TIMS keeps trying."
   },
   "range": {
     "all": "Everything in the file",
@@ -1529,5 +1555,78 @@
     "problem_full_path_needed": "Give the full path, starting with a drive such as C:\\ or with \\\\.",
     "problem_file_name_only": "Only the file name here, without a folder.",
     "problem_server_name_only": "Only the server name here. The instance and port have their own boxes under Advanced."
+  },
+  "backup": {
+    "lead": "Last backup: {when}. It was checked and it opens.",
+    "leadNone": "No backup has been made yet.",
+    "runNow": "Back up now",
+    "running": "Backing up…",
+    "done": "Backup made and checked.",
+    "change": "Change",
+    "saved": "Backup is set up.",
+    "nightly": "Every night at",
+    "secondCopy": "Latest second copy",
+    "notYet": "Not yet",
+    "none": "No second place",
+    "whySecond": "All backups are on this PC. If it breaks or is stolen, they are lost too. Choose a second place, such as a USB disk.",
+    "list": "Backups on this PC",
+    "empty": "None yet. The first is made tonight, or now if you choose.",
+    "fromFile": "Restore from a file",
+    "when": "When",
+    "kindHead": "Made",
+    "size": "Size",
+    "restore": "Restore",
+    "kept": "The last {n} are kept in",
+    "supportTitle": "Support file",
+    "supportHelp": "For your support person: versions, counts and technical logs. No names, attendance, salaries or passwords.",
+    "supportSave": "Save support file",
+    "setupHelp": "Change when backups are made, and where the second copy goes.",
+    "firstHelp": "TIMS makes a backup every night. Choose a password for it first.",
+    "password": "Backup password",
+    "passwordHelp": "At least 10 characters. You need it to restore on another PC.",
+    "passwordAgain": "The same password again",
+    "keptLabel": "I have written this password down and keep it away from this PC. Without it a backup cannot be opened, and nobody can recover it.",
+    "keptNeeded": "Write the password down, then tick this.",
+    "oldPassword": "Backups made until now still open only with the password they were made with.",
+    "changePassword": "Change the backup password",
+    "path": "Second place",
+    "pathHelp": "A folder on a USB disk, another disk, or another PC, such as \\\\OFFICE-PC\\Backup.",
+    "user": "User name for the shared folder",
+    "userHelp": "Such as OFFICE-PC\\backup. Leave empty if the folder needs no login.",
+    "userPassword": "Password for the shared folder",
+    "userPasswordKept": "Leave empty to keep the stored password.",
+    "hour": "Time of the nightly backup",
+    "hourHelp": "If the PC is off then, the backup is made when it is next on.",
+    "checkingPlace": "Checking…",
+    "restoreTitle": "Restore a backup",
+    "confirm": "TIMS will go back to how it was on {when}.",
+    "confirmLoss": "Everything entered since then goes away: punches, corrections, approvals and salaries. TIMS saves today's data first, so you can come back to it.",
+    "passwordOf": "Password of this backup",
+    "restoreNow": "Restore this backup",
+    "dontClose": "This can take a few minutes. Leave the PC on.",
+    "restored": "The backup is restored.",
+    "restoredNext": "Sign in with a name and password from that backup. If this is a new PC, open Machines and type the logins of your attendance systems again.",
+    "unchanged": "Nothing was changed. Your data is as it was.",
+    "chooseHelp": "Choose the backup file, for example from a USB disk. Its name ends in .timsbackup.",
+    "choose": "Choose the file",
+    "reading": "Reading the file: {n}%",
+    "first": "Restore from a backup",
+    "firstTitle": "Bring your data from another PC.",
+    "kind": {
+      "nightly": "At night",
+      "manual": "By hand",
+      "before_restore": "Before a restore"
+    },
+    "step": {
+      "checking": "Checking the backup…",
+      "saving_current": "Saving today's data first…",
+      "loading": "Loading the backup…",
+      "switching": "Almost done…"
+    }
+  },
+  "guide": {
+    "title": "How to use TIMS.",
+    "contents": "Contents",
+    "open": "Help"
   }
 }

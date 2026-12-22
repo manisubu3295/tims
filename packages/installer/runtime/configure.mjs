@@ -2,10 +2,11 @@
 //   node configure.mjs --app "<program folder>" [--data "C:\ProgramData\TIMS"] [--no-services]
 // Safe to run again: an existing database is kept, services are re-registered, nothing is deleted.
 // --no-services runs everything as user processes (used for testing without admin rights).
-import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, cpSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, cpSync, renameSync, rmSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
 import { join } from "node:path";
 import * as pg from "./pg.mjs";
+import { finish, loadDump, logins, places, readState, rollBack } from "./upgrade.mjs";
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
   if (a.startsWith("--")) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith("--") ? all[i + 1] : true]);
@@ -52,12 +53,36 @@ async function waitForPg(port, superPassword) {
   throw new Error("database did not accept connections");
 }
 
-async function waitForApi(port) {
-  for (let i = 0; i < 90; i++) {
+async function waitForApi(port, ended = () => false) {
+  for (let i = 0; i < 90 && !ended(); i++) {
     try { const r = await fetch(`http://127.0.0.1:${port}/api/v1/health`); if (r.ok) return await r.json(); } catch { /* starting */ }
     await sleep(1000);
   }
   throw new Error("TIMS API did not answer on its health check");
+}
+
+/** A new major version of PostgreSQL cannot open the old data files: a new cluster is made and the saved copy loaded. The old files stay until the end. */
+async function majorUpgrade(cfg) {
+  const p = places(appDir, dataRoot), have = readFileSync(join(pgData, "PG_VERSION"), "utf8").trim();
+  const ours = /\)\s+(\d+)/.exec(run(join(binDir, "postgres.exe"), ["--version"]))?.[1];
+  if (have === ours) return;
+  if (!readState(p) || !existsSync(p.dump)) throw new Error(`the data is from PostgreSQL ${have} and this version brings ${ours}, but no saved copy was made`);
+  log(`database moves from PostgreSQL ${have} to ${ours}`);
+  const l = logins(p);
+  if (!existsSync(p.pgOld)) renameSync(pgData, p.pgOld); else rmSync(pgData, { recursive: true, force: true });
+  pg.initCluster({ binDir, dataDir: pgData, port: cfg.dbPort, superPassword: l.superPassword, log });
+  await pg.startUserProcess({ binDir, dataDir: pgData });
+  try { pg.createAppDatabase({ binDir, ...l }); loadDump(p.dump, binDir, l, { replace: true }); }
+  finally { pg.stopUserProcess({ binDir, dataDir: pgData }); }
+  if (useServices) run("icacls", [pgData, "/grant", `${SID.networkService}:(OI)(CI)M`, "/T", "/Q"]);
+}
+
+/** Without services: start the application once, to see that it updates the database and answers. */
+async function tryApplication(port) {
+  const p = spawn(nodeExe, [join(appDir, "api", "dist", "main.js")], { stdio: "ignore", windowsHide: true, cwd: join(appDir, "api"),
+    env: { ...process.env, TIMS_CONNECTION: connFile, TIMS_PORT: String(port), TIMS_WEB_DIR: join(appDir, "web"), TIMS_DATA_DIR: dataRoot, TIMS_PG_BIN: binDir } });
+  let ended = false; p.on("exit", () => { ended = true; }); p.on("error", () => { ended = true; });
+  try { return await waitForApi(port, () => ended); } finally { p.kill(); }
 }
 
 function lockDown() {
@@ -104,7 +129,7 @@ async function main() {
   let cfg = existsSync(appCfgFile) ? JSON.parse(readFileSync(appCfgFile, "utf8")) : null;
 
   if (!existsSync(join(pgData, "PG_VERSION"))) {
-    const dbPort = await pg.findFreePort(55432, 55479);
+    const dbPort = await pg.findFreePort(Number(args["db-port"] ?? 55432), 55479);
     const apiPort = await pg.findFreePort(55480, 55499);
     const superPassword = pg.randomPassword(), appPassword = pg.randomPassword();
     log(`new installation: database port ${dbPort}, application port ${apiPort}`);
@@ -124,6 +149,7 @@ async function main() {
   } else {
     if (!cfg) throw new Error(`Existing database found in ${pgData} but ${appCfgFile} is missing. Repair needs support.`);
     log(`existing installation kept (database port ${cfg.dbPort}, application port ${cfg.port})`);
+    await majorUpgrade(cfg);
     if (useServices && !serviceExists(DB_SERVICE)) pg.registerService({ binDir, dataDir: pgData, serviceName: DB_SERVICE });
     if (useServices) await startService(DB_SERVICE);
     else if (!pg.isRunning({ binDir, dataDir: pgData })) await pg.startUserProcess({ binDir, dataDir: pgData });
@@ -131,9 +157,9 @@ async function main() {
 
   if (useServices) {
     const api = writeServiceConfig(API_SERVICE, { name: "TIMS application", script: "main.js",
-      description: `TIMS: attendance and salary (local only, http://127.0.0.1:${cfg.port})`, env: { TIMS_PORT: cfg.port, TIMS_WEB_DIR: join(appDir, "web") } });
+      description: `TIMS: attendance and salary (local only, http://127.0.0.1:${cfg.port})`, env: { TIMS_PORT: cfg.port, TIMS_WEB_DIR: join(appDir, "web"), TIMS_PG_BIN: binDir } });
     // more file threads: a network folder that hangs must not hold up the other sources
-    const reader = writeServiceConfig(READER_SERVICE, { name: "TIMS reader", script: "agent-main.js", description: "TIMS: reads attendance machines' data automatically", env: { UV_THREADPOOL_SIZE: 16 } });
+    const reader = writeServiceConfig(READER_SERVICE, { name: "TIMS reader", script: "agent-main.js", description: "TIMS: reads attendance machines' data automatically", env: { UV_THREADPOOL_SIZE: 16, TIMS_PG_BIN: binDir } });
     // the reader stops first and starts last: the application updates the database before anything reads into it
     for (const [id, exe] of [[READER_SERVICE, reader], [API_SERVICE, api]]) {
       if (serviceExists(id)) { try { run(exe, ["stop"]); } catch {} try { run(exe, ["uninstall"]); } catch {} await sleep(1500); }
@@ -146,14 +172,20 @@ async function main() {
     log(`application ready: version ${h.version}, database ${h.db}`);
     await startService(READER_SERVICE);
     log("reader ready");
+  } else if (readState(places(appDir, dataRoot))) {
+    const h = await tryApplication(cfg.port);
+    log(`application answered: version ${h.version}, database ${h.db}`);
   } else {
     log("no-services mode: database running as a user process; start the API yourself to test");
   }
+  finish({ appDir, dataRoot });
   log("configure finished");
 }
 
-main().catch((e) => {
-  log(`configure FAILED: ${e.message}`);
-  console.error(e);
-  process.exit(1);
+// Exit codes for Setup: 0 done, 3 the update failed and the earlier version is running again, 1 failed.
+main().catch(async (e) => {
+  log(`configure FAILED: ${String(e.message).split(/\r?\n/)[0]}`);
+  if (!readState(places(appDir, dataRoot))) process.exit(1);
+  try { await rollBack({ appDir, dataRoot, useServices, log }); process.exit(3); }
+  catch (e2) { log(`going back FAILED: ${String(e2.message).split(/\r?\n/)[0]}`); process.exit(1); }
 });

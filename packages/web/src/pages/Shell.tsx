@@ -50,6 +50,7 @@ export function Shell() {
           <div className="sidebar-foot">
             <span>{t("app.signedInAs", { name: me.displayName })}</span>
             <LangSwitch onChange={(language) => { void api("PUT", "/auth/me/language", { language }).catch(() => {}); }} />
+            <NavLink className="help-link" to="/help">{t("guide.open")}</NavLink>
             <button type="button" className="btn quiet" onClick={signOut}>{t("app.signOut")}</button>
             {open && <button type="button" className="btn link" onClick={() => setOpen(false)}>{t("app.closeMenu")}</button>}
           </div>

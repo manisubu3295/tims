@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { createPool, loadConnection } from "@tims/db";
 import { configFromEnv } from "./config";
 import { ReaderAgent } from "./reader/agent";
+import { defaultPgBin } from "./backup/database";
+import { clearLeftovers } from "./backup/leftovers";
 
 const AGENT_LOCK = 7315004020;
 
@@ -12,7 +14,9 @@ async function main() {
   const cfg = configFromEnv(), pool = createPool(loadConnection(cfg.connectionFile), 6);
   const version: string = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8")).version;
   // After a reboot the database may still be starting, and the application applies updates to it first.
-  for (;;) {
+  for (let tries = 1; ; tries++) {
+    // This service restarts whenever it loses the database, so it is the one that notices a database that cannot come back.
+    if (tries % 5 === 0) { const n = await clearLeftovers(cfg.pgBin ?? defaultPgBin()); if (n) console.warn(`ended ${n} leftover database process(es)`); }
     try { if ((await pool.query("SELECT to_regclass('public.reader_job') IS NOT NULL ready")).rows[0].ready) break; }
     catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 2000));

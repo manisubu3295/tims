@@ -59,3 +59,12 @@ Each entry: date, decision, reason.
 | 53 | 2026-12-23 | A smaller file is refused twice and accepted the third time it is identical | Guards against damaged copies without blocking a real clean-up by the vendor for ever. |
 | 54 | 2026-12-23 | A machine first seen by the reader is included at once and marked New for the Admin | Leaving its punches out until someone looks would show people as absent. |
 | 55 | 2026-12-23 | SQL Server through `tedious` (MIT). Encryption is on; only the Admin can switch it off for an old server | Never falls back silently. |
+| 56 | 2026-12-23 | Phase 6 (MySQL, dump files, SQL Server backups) skipped for now; Phase 7 first. Phase 9 (licence) not required now | Owner's decision. |
+| 57 | 2026-12-23 | Backups are made by the application process. Their settings and state are files in the data folder, not rows in the database | They must survive a restore and be readable when the database is not. |
+| 58 | 2026-12-23 | Backup file: `pg_dump` inside AES-256-GCM, key from the Admin's password by scrypt. It gets its final name only after the seal and a full read by `pg_restore` pass | A backup nobody has opened is not a backup. |
+| 59 | 2026-12-23 | 14 nightly backups are kept, and separately the last 14 others (by hand, before a restore) | Pressing "Back up now" often must not push out the nightly ones. |
+| 60 | 2026-12-23 | The second copy must be on another disk; a folder on the same disk is refused | It would be lost with the first copy. |
+| 61 | 2026-12-23 | A restore loads beside the live database and swaps names at the end; the old database stays 7 days | A failed or cut-off restore leaves the working data as it was. |
+| 62 | 2026-12-23 | Setup saves the database and moves the old program aside before copying new files; if the new version does not start, both come back | Spec: roll back if an upgrade fails. |
+| 63 | 2026-12-23 | After a hard stop, the reader ends database helper processes left over from our own folder whose parent is gone | Found by the crash test: they can block every restart of the database until the PC is rebooted. |
+| 64 | 2026-12-23 | Signing uses a certificate from the Windows store, named by `TIMS_SIGN_THUMBPRINT`; without one the build says NOT SIGNED | No key or password is ever in the repository or a log. |

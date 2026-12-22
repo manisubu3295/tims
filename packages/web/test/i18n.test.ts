@@ -3,6 +3,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import en from "../src/i18n/en.json";
 import ta from "../src/i18n/ta.json";
+import guideEn from "../src/i18n/guide.en.json";
+import guideTa from "../src/i18n/guide.ta.json";
 import { translate } from "../src/i18n/i18n";
 
 // paths are arrays: some keys (audit actions like "login.success") contain dots themselves
@@ -49,6 +51,15 @@ describe("language files", () => {
     const errs = Object.keys((en as any).errors);
     expect([...codes].filter((c) => !errs.includes(c))).toEqual([]);
     expect([...actions].filter((a) => !(a in (en as any).audit.actions))).toEqual([]);
+  });
+
+  it("the guide is the same in both languages, and names only buttons and pages that exist", () => {
+    const all = new Set(paths(en).map((p) => p.join(".")));
+    const shape = (g: any[]) => g.map((s) => [s.id, s.needs, !!s.intro, s.steps?.length, s.notes?.length]);
+    const names = (s: unknown) => [...JSON.stringify(s).matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => m[1]!);
+    expect(shape(guideTa)).toEqual(shape(guideEn));
+    expect(names(guideEn).filter((k) => !all.has(k))).toEqual([]);
+    guideEn.forEach((s, i) => expect(names(guideTa[i]).sort(), s.id).toEqual(names(s).sort()));
   });
 
   it("covers every file-reader error and every reason a line can be rejected", () => {

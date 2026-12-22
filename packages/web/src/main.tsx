@@ -14,6 +14,7 @@ import { Setup } from "./pages/Setup";
 import { ForcedPasswordChange, SignIn } from "./pages/SignIn";
 import { Shell } from "./pages/Shell";
 import { Home } from "./pages/Home";
+import { Guide } from "./pages/Guide";
 import { Salary } from "./pages/Salary";
 import { PrintSummary } from "./pages/SalarySummary";
 import { PrintPayslips, PrintRegister } from "./pages/SalaryPrint";
@@ -53,6 +54,7 @@ function App() {
             <Route path="machines" element={<Machines />} />
             {state.me.permissions.includes("machines.manage") && <Route path="machines/system/:id" element={<SystemSetup />} />}
             {state.me.permissions.includes("punches.import") && <Route path="machines/upload" element={<Upload />} />}
+            <Route path="help" element={<Guide />} />
             <Route path="settings/*" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

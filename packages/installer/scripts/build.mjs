@@ -1,5 +1,7 @@
 // Builds Setup.exe: node packages/installer/scripts/build.mjs
 // 1. fetch + verify bundled binaries   2. build all packages   3. stage   4. compile with Inno Setup
+// Signing: set TIMS_SIGN_THUMBPRINT to the SHA-1 thumbprint of a code-signing certificate in this user's Windows store (USB tokens appear there too).
+// TIMS_SIGN_TIMESTAMP: the certificate issuer's timestamp address, or "none" for a test. Without a certificate the result is marked NOT SIGNED.
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, dirname, resolve } from "node:path";
@@ -18,6 +20,19 @@ const ISCC = process.env.ISCC ?? "C:\\Program Files\\Inno Setup 7\\ISCC.exe";
 const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: "inherit", cwd: repo, shell: process.platform === "win32" && cmd === "pnpm", ...opts });
 const step = (m) => console.log(`\n=== ${m}`);
 const t0 = Date.now();
+
+const thumbprint = (process.env.TIMS_SIGN_THUMBPRINT ?? "").replace(/\s/g, "").toUpperCase();
+if (thumbprint && !/^[0-9A-F]{40}$/.test(thumbprint)) throw new Error("TIMS_SIGN_THUMBPRINT must be the 40-character SHA-1 thumbprint");
+const stampUrl = process.env.TIMS_SIGN_TIMESTAMP ?? "http://timestamp.digicert.com";
+function findSigntool() {
+  if (process.env.SIGNTOOL) return process.env.SIGNTOOL;
+  const kits = "C:\\Program Files (x86)\\Windows Kits\\10\\bin";
+  const v = existsSync(kits) ? readdirSync(kits).filter((d) => existsSync(join(kits, d, "x64", "signtool.exe"))).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).pop() : null;
+  if (!v) throw new Error("signtool.exe not found: install the Windows SDK or set SIGNTOOL");
+  return join(kits, v, "x64", "signtool.exe");
+}
+const signArgs = ["sign", "/sha1", thumbprint, "/fd", "SHA256", ...(stampUrl === "none" ? [] : ["/tr", stampUrl, "/td", "SHA256"])];
+const sign = (...files) => { if (thumbprint) sh(findSigntool(), [...signArgs, ...files]); };
 
 step("bundled binaries");
 sh(process.execPath, [join(here, "fetch-vendor.mjs")]);
@@ -44,12 +59,15 @@ for (const junk of ["src", "test", "tsconfig.json", "vitest.config.mts", "tsconf
 const [appPath] = await packager({
   dir: join(repo, "packages", "desktop"), out: join(out, "electron"), overwrite: true,
   name: brand.productName, executableName: brand.productName, platform: "win32", arch: "x64",
-  asar: true, prune: false, extraResource: [join(repo, "config", "brand.json")],
+  icon: join(repo, "config", "icon.ico"), asar: true, prune: false, extraResource: [join(repo, "config", "brand.json")],
   // the shell has no runtime dependencies: node_modules (dev only) is left out entirely
   ignore: [/^\/node_modules/, /^\/src/, /^\/scripts/, /tsconfig/, /\.map$/],
   win32metadata: { CompanyName: brand.publisherName || brand.productName, ProductName: brand.productName, FileDescription: brand.productName },
 });
 cpSync(appPath, join(stage, "desktop"), { recursive: true });
+// the window's own menus and messages exist in 50 languages; only English and Tamil are used
+for (const f of readdirSync(join(stage, "desktop", "locales"))) if (!["en-US.pak", "en-GB.pak", "ta.pak"].includes(f)) rmSync(join(stage, "desktop", "locales", f));
+sign(join(stage, "desktop", `${brand.productName}.exe`), join(stage, "winsw", "WinSW-x64.exe"));
 
 // third-party licence texts shipped with the product
 mkdirSync(join(stage, "licenses"), { recursive: true });
@@ -67,7 +85,10 @@ const dist = join(out, "dist");
 mkdirSync(dist, { recursive: true });
 sh(ISCC, [
   `/DAppName=${brand.productName}`, `/DAppVersion=${version}`, `/DPublisher=${brand.publisherName ?? ""}`,
-  `/DStageDir=${stage}`, `/DOutputDir=${dist}`, "/Q", join(inst, "inno", "TIMS.iss"),
+  `/DStageDir=${stage}`, `/DOutputDir=${dist}`, `/DIconFile=${join(repo, "config", "icon.ico")}`,
+  ...(thumbprint ? ["/DSign", `/Stims=$q${findSigntool()}$q ${signArgs.join(" ")} $f`] : []), "/Q", join(inst, "inno", "TIMS.iss"),
 ]);
 const setup = join(dist, "Setup.exe");
+if (thumbprint) console.log("signed with", thumbprint);
+else console.log("\nNOT SIGNED: Windows will warn people who run this Setup.exe. Set TIMS_SIGN_THUMBPRINT for a release.");
 console.log(`\nSetup.exe: ${(statSync(setup).size / 1048576).toFixed(0)} MB, built in ${((Date.now() - t0) / 1000).toFixed(0)} s\n${setup}`);

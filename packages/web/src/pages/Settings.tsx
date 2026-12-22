@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice, SecretBox } from "../components/ui";
 import { PasswordForm } from "./SignIn";
+import { Backup } from "./Backup";
 import { Employees } from "./Employees";
 import { SalarySettings } from "./SalarySettings";
 import { Checklist, LeaveSettings, RulesSettings, ShiftsSettings } from "./TimesheetSettings";
@@ -26,6 +27,7 @@ export function Settings() {
         {can("salary.view") && <NavLink to="/settings/salary">{t("settings.salary")}</NavLink>}
         <NavLink to="/settings/checklist">{t("settings.checklist")}</NavLink>
         {can("users.manage") && <NavLink to="/settings/users">{t("settings.users")}</NavLink>}
+        {can("backup.manage") && <NavLink to="/settings/backup">{t("settings.backup")}</NavLink>}
         {can("audit.view") && <NavLink to="/settings/activity">{t("settings.auditLog")}</NavLink>}
         <NavLink to="/settings/account">{t("settings.myAccount")}</NavLink>
       </nav>
@@ -38,6 +40,7 @@ export function Settings() {
         {can("salary.view") && <Route path="salary" element={<SalarySettings />} />}
         <Route path="checklist" element={<Checklist />} />
         {can("users.manage") && <Route path="users" element={<Users />} />}
+        {can("backup.manage") && <Route path="backup" element={<Backup />} />}
         {can("audit.view") && <Route path="activity" element={<Activity />} />}
         <Route path="account" element={<Account />} />
         <Route path="*" element={<Navigate to="/settings/account" replace />} />
