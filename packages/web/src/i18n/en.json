@@ -1234,7 +1234,7 @@
     "issue_no_salary": "No salary is set for this person, so nothing is paid.",
     "issue_days_without_salary": "{n} days are before the salary's start date and are not paid.",
     "issue_formula_error": "{component} could not be worked out: {why}",
-    "issue_negative_pay": "Net pay is {amount}. Skip an advance or change a line.",
+    "issue_negative_pay": "Earnings are below zero ({amount}). Check the formulas.",
     "issue_piece_missing": "Enter the piece-work amount for this period.",
     "issue_salary_change_check": "Salary changed inside this period, and {component} used the new rate for all of it. Check the amount.",
     "issue_ot_unapproved": "Overtime on {n} days was not approved and is not paid.",
@@ -1243,7 +1243,9 @@
     "issue_waiting_days": "{n} days were approved while machine data was missing, and are not paid.",
     "issue_adjustment_without_payslip": "A late change for {day} could not be priced: that period has no approved salary run.",
     "issue_days_not_paid": "{from} to {to} is not in any salary run.",
-    "otHours": "Overtime hours"
+    "otHours": "Overtime hours",
+    "issue_pay_stopped_at_zero": "Deductions were more than the pay, so pay stops at zero. {amount} was not taken.",
+    "reducedFrom": "Cut from {amount}, so that pay stops at zero"
   },
   "people": {
     "leadMissing": "{n} people have no salary set.",

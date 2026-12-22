@@ -76,10 +76,11 @@ export interface PayLine {
   show: boolean;
   working: Working[];
   note?: string | null;
+  reducedFrom?: string;            // the full amount, when the deduction was cut so that pay stops at zero
 }
 
 export const SALARY_ISSUES = [
-  "no_salary", "days_without_salary", "formula_error", "negative_pay", "piece_missing", "salary_change_check",
+  "no_salary", "days_without_salary", "formula_error", "negative_pay", "pay_stopped_at_zero", "piece_missing", "salary_change_check",
   "ot_unapproved", "weekly_ot_unapproved", "weekly_ot_split_week", "waiting_days", "adjustment_without_payslip", "days_not_paid",
 ] as const;
 export type SalaryIssueCode = (typeof SALARY_ISSUES)[number];

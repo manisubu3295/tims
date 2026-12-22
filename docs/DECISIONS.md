@@ -49,7 +49,8 @@ Each entry: date, decision, reason.
 | 43 | 2026-12-23 | Late changes are repriced from the saved input of the old payslip; only the difference is carried to the next run | The old rules and rates must apply to the old day, and an approved payslip never changes. |
 | 44 | 2026-12-23 | Approval recalculates and compares with the net total the user saw | Nobody can approve figures they did not see. |
 | 45 | 2026-12-23 | Weekly overtime is approved once per run | It belongs to a week, so there is no day on which to approve it. |
-| 46 | 2026-12-23 | Negative pay blocks approval | HR must skip an advance or change a line; TIMS never silently pays zero or carries a debt. |
+| 46 | 2026-12-23 | (Superseded by #50) Negative pay blocks approval | HR must skip an advance or change a line; TIMS never silently pays zero or carries a debt. |
 | 47 | 2026-12-23 | The calendar-month split shares each payslip by paid days; the last month takes the rounding, so shares add up exactly | Spec: the run keeps the week whole, reports may split it. |
 | 48 | 2026-12-23 | PDFs in the desktop app: a hidden window prints only our own `/print/` pages, reached through one preload function | Tamil needs Chromium's shaping; the page gets no other access to the PC. |
 | 49 | 2026-12-23 | eSSL `AttendanceLogs` stored in its own table (`vendor_day`) and read only by the comparison report; numbers shared by two employees are left out | Spec: never a source. A separate table makes it impossible for timesheets to use it by accident. |
+| 50 | 2026-12-23 | Owner's decision: pay never goes below zero and does not block approval. Deductions are cut to fit: advances first (balance kept), then one-offs, structure deductions, corrections. HR sees a warning with the amount not taken | Supersedes #46. Only a formula giving a negative earning still blocks, because that is a mistake in the setup. |

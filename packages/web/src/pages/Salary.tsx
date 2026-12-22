@@ -66,7 +66,7 @@ export function issueText(i: SalaryIssue, t: T, loc: string): string {
   const d = i.detail ?? {};
   return t(`salary.issue_${i.code}`, {
     n: d.days ?? "", component: d.component ?? "", why: d.error ? t(`formula.${d.error}`, { name: d.name ?? "" }) : "", hours: d.hours ?? "",
-    from: d.from ? day(d.from, loc) : "", to: d.to ? day(d.to, loc) : "", day: d.day ? day(d.day, loc) : "", amount: d.net ? money(d.net, loc) : "",
+    from: d.from ? day(d.from, loc) : "", to: d.to ? day(d.to, loc) : "", day: d.day ? day(d.day, loc) : "", amount: d.net || d.amount ? money(d.net ?? d.amount, loc) : "",
   });
 }
 const lineName = (l: PayLine, t: T, loc: string) => (l.kind === "adjustment" ? t("salary.lateLine", { day: day(l.code, loc) }) : l.name);
@@ -212,6 +212,7 @@ function Slip({ p, edit, busy, act, error, onPrint, onUnpaid }: { p: Payslip; ed
       <ul className="history">{p.result.lines.map((l, n) => (
         <li key={n}>
           <span className="pay-line"><span>{lineName(l, t, loc)}</span><strong>{l.type === "deduction" ? "− " : ""}{money(l.amount, loc)}</strong></span>
+          {l.reducedFrom && <span className="sub">{t("salary.reducedFrom", { amount: money(l.reducedFrom, loc) })}</span>}
           {l.type === "info" && <span className="sub">{t("salary.infoLine")}</span>}
           {l.kind === "one_off" && l.note && <span className="sub">{l.note}</span>}
           {l.kind === "advance" && l.note && <span className="sub">{t("salary.advanceLeft", { amount: money(l.note, loc) })}</span>}

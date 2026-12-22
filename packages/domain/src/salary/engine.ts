@@ -285,10 +285,32 @@ export function calculatePayslip(input: SalaryInput, extra: { oneOffs?: OneOff[]
     if (take.cmp(Num.ZERO) > 0) lines.push({ kind: "advance", code: a.id, name: a.name, type: "deduction", amount: take.fixed(2), show: true, working: [],
       note: left.sub(take).fixed(2) });
   }
-  const gross = total(lines, "earning"), deductions = total(lines, "deduction"), net = gross.sub(deductions);
   const issues = [...c.issues, ...(extra.issues ?? [])];
+  const notTaken = stopAtZero(lines);
+  if (!notTaken.isZero()) issues.push({ code: "pay_stopped_at_zero", detail: { amount: notTaken.fixed(2) } });
+  const gross = total(lines, "earning"), deductions = total(lines, "deduction"), net = gross.sub(deductions);
+  // only a formula that gives a negative earning can still do this: a mistake to correct, not a deduction to limit
   if (net.isNegative()) issues.push({ code: "negative_pay", detail: { net: net.fixed(2) } });
   return { lines, gross: gross.fixed(2), deductions: deductions.fixed(2), net: net.fixed(2), facts: c.facts, issues };
+}
+
+/**
+ * Pay never goes below zero: deductions are cut until they fit the earnings. Advances give way first, because their
+ * balance stays and is recovered later; then one-offs, the structure's own deductions and corrections, last line first.
+ * What is cut from those is not carried forward. Returns the amount not taken.
+ */
+function stopAtZero(lines: PayLine[]): Num {
+  let over = total(lines, "deduction").sub(total(lines, "earning")), cut = Num.ZERO;
+  for (const kind of ["advance", "one_off", "component", "adjustment"] as const) for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i]!, amount = Num.of(l.amount);
+    if (over.cmp(Num.ZERO) <= 0) return cut;
+    if (l.kind !== kind || l.type !== "deduction" || amount.cmp(Num.ZERO) <= 0) continue;
+    const less = over.cmp(amount) > 0 ? amount : over;
+    over = over.sub(less); cut = cut.add(less);
+    if (kind === "advance" && less.cmp(amount) === 0) { lines.splice(i, 1); continue; }          // nothing recovered this time
+    lines[i] = { ...l, amount: amount.sub(less).fixed(2), reducedFrom: l.amount, ...(kind === "advance" ? { note: Num.of(l.note!).add(less).fixed(2) } : {}) };
+  }
+  return cut;
 }
 
 /** Weeks that a period cuts in two, for employees on weekly overtime. */

@@ -194,10 +194,28 @@ describe("deductions, advances and errors", () => {
     const at = (timing: "first_run" | "last_run", index: number) => calculatePayslip(input(...WEEK, [terms("daily", "600", structure([PER_DAY, ded({ timing })]))], {}, { run: { index, count: 4 } })).deductions;
     expect([at("first_run", 1), at("first_run", 2), at("last_run", 3), at("last_run", 4)]).toEqual(["1000.00", "0.00", "0.00", "1000.00"]);
   });
-  it("negative pay is flagged", () => {
-    const r = calculatePayslip(input(...WEEK, [terms("daily", "100", structure([PER_DAY, ded({})]))]));
-    expect(r.net).toBe("-400.00");
-    expect(codes(r)).toEqual(["negative_pay"]);
+  it("pay stops at zero: the deduction is cut to fit, and HR sees what was not taken", () => {
+    const r = calculatePayslip(input(...WEEK, [terms("daily", "100", structure([PER_DAY, ded({})]))]));          // earns 600, fund 1000
+    expect(r).toMatchObject({ gross: "600.00", deductions: "600.00", net: "0.00", issues: [{ code: "pay_stopped_at_zero", detail: { amount: "400.00" } }] });
+    expect(r.lines.at(-1)).toMatchObject({ code: "fund", amount: "600.00", reducedFrom: "1000.00" });
+  });
+  it("absent all week with a fixed deduction: zero, not minus", () => {
+    const off = Object.fromEntries(Array.from({ length: 6 }, (_, n) => [addDays(WEEK[0], n), ABSENT]));
+    expect(calculatePayslip(input(...WEEK, [terms("daily", "600", structure([PER_DAY, ded({})]))], off))).toMatchObject({ gross: "0.00", deductions: "0.00", net: "0.00" });
+  });
+  it("an advance gives way first and keeps its balance", () => {
+    const pay = (perRun: string) => calculatePayslip(input(...WEEK, [terms("daily", "200", structure([PER_DAY, ded({})]))]), { advances: [{ id: "a", name: "Advance", perRun, balance: "900", skipped: false }] });
+    const part = pay("500");                                                                                      // 1200 - 1000 leaves 200 for the advance
+    expect(part).toMatchObject({ net: "0.00", deductions: "1200.00" });
+    expect(part.lines.at(-1)).toMatchObject({ kind: "advance", amount: "200.00", reducedFrom: "500.00", note: "700.00" });
+    expect(amount(part, "fund")).toBe("1000.00");
+    const none = calculatePayslip(input(...WEEK, [terms("daily", "100", structure([PER_DAY, ded({})]))]), { advances: [{ id: "a", name: "Advance", perRun: "500", balance: "900", skipped: false }] });
+    expect(none.lines.some((l) => l.kind === "advance")).toBe(false);
+    expect(none.issues).toEqual([{ code: "pay_stopped_at_zero", detail: { amount: "900.00" } }]);                 // 500 advance + 400 fund
+  });
+  it("a formula that gives a negative earning still blocks", () => {
+    const r = calculatePayslip(input(...WEEK, [terms("daily", "100", structure([comp("bad", "0 - 50")]))]));
+    expect([r.net, codes(r)]).toEqual(["-50.00", ["negative_pay"]]);
   });
   it("an advance of 1,000 at 400 a run: 400, 400, 200, then nothing; a skipped run takes nothing", () => {
     const run = (balance: string, skipped = false) => calculatePayslip(input(...WEEK, [terms("daily", "600", structure([PER_DAY]))]),

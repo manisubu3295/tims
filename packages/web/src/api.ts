@@ -201,7 +201,7 @@ export interface SalaryRun { id: string; payGroup: string; from: string; to: str
 export interface RunTotals { employees: number; gross: string; deductions: string; net: string; blocked: number; warned: number; paid: number }
 export interface RunDetail { run: SalaryRun; totals: RunTotals; history: { at: string; byName: string; reason: string }[]; weeklyOtPeople: number }
 export interface Working { from: string; to: string; formula: string; values: Record<string, string>; result: string }
-export interface PayLine { kind: "component" | "one_off" | "advance" | "adjustment"; code: string; name: string; type: "earning" | "deduction" | "info"; amount: string; show: boolean; working: Working[]; note?: string | null }
+export interface PayLine { kind: "component" | "one_off" | "advance" | "adjustment"; code: string; name: string; type: "earning" | "deduction" | "info"; amount: string; show: boolean; working: Working[]; note?: string | null; reducedFrom?: string }
 export interface SalaryIssue { code: string; detail?: Record<string, string> }
 export interface Payslip { id: string; employeeId: string; code: string; name: string; department: string | null; gross: string; deductions: string; net: string; blocking: number; warnings: number;
   paidOn: string | null; paidMethod: string | null; result: { lines: PayLine[]; facts: Record<string, string>; issues: SalaryIssue[] } }

@@ -13,6 +13,7 @@
 - **Salary setup** (Settings → Salary setup): earnings, deductions, structures and custom numbers. Seven ways to work out an amount, including a formula. "Try it" shows a live result, or the mistake in plain words.
 - **Pay periods:** weekly, every two weeks, twice a month, monthly, and dates the user enters.
 - **Late punches:** the old day is priced by the old period's own rules, and only the difference goes on the next payslip, with the original date.
+- **Pay stops at zero** (owner's decision): deductions are cut to fit the earnings, and approval is not blocked. Advances give way first and keep their balance. HR sees what was not taken; amounts cut from other deductions are not carried forward.
 - **Printing and files:**
   - Payslips, two to an A4 page. Wage register with a signature column.
   - Payroll summary by run, or shared between calendar months by paid days.
@@ -40,7 +41,6 @@ All suites were run together on 2026-12-23 and passed: formula 9, domain 93, web
 
 - **PF and ESI** are switched-off samples with a rate of 0. A payroll adviser must give the current rates and rules.
 - **Overtime rates** start at 2 times the hourly rate as a sample. Confirm them.
-- **Whole week absent with a fixed deduction** gives negative pay, which blocks approval until HR changes a line. Confirm this is wanted.
 
 ## Known limits
 

@@ -159,9 +159,10 @@ describe.skipIf(!existsSync(connFile))("Phase 4: salary through the API (needs d
     expect((await slip(ids.run1!, "meena")).gross).toBe("2190.00");
     await ok("POST", "/salary/employees", { employeeIds: [ids.meena], salary: { effectiveFrom: "2026-11-01", type: "daily", amount: "500", structureId: ids.structure } });
     await ok("POST", `/salary/runs/${ids.run1}/recalculate`, {}, payCookie);
-    // negative pay blocks even when acknowledged
+    // a deduction for someone who earned nothing: pay stops at zero and does not block
     await ok("POST", `/salary/runs/${ids.run1}/one-offs`, { employeeId: ids.kumar, type: "deduction", name: "Uniform", amount: "10", reason: "x" });
-    expect((await approve({ net: "5344.90", acknowledged: true })).body.error.code).toBe("salary_run_blocked");
+    expect(await slip(ids.run1!, "kumar")).toMatchObject({ net: "0.00", deductions: "0.00", blocking: 0 });
+    expect((await ok("GET", `/salary/runs/${ids.run1}`)).totals).toMatchObject({ net: "5354.90", blocked: 0 });
     const off = line(await slip(ids.run1!, "kumar"), "one_off").code;
     await ok("POST", `/salary/runs/${ids.run1}/one-offs/${off}/remove`, {});
     const r = await approve({ acknowledged: true });
