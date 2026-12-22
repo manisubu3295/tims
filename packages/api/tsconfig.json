@@ -2,5 +2,5 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "rootDir": "src", "outDir": "dist", "types": ["node"] },
   "include": ["src"],
-  "references": [{ "path": "../domain" }, { "path": "../db" }, { "path": "../connectors" }]
+  "references": [{ "path": "../formula" }, { "path": "../domain" }, { "path": "../db" }, { "path": "../connectors" }]
 }

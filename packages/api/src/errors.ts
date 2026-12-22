@@ -2,6 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from "@nestjs/co
 import type { FastifyReply } from "fastify";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { NoPeriod } from "@tims/domain";
 
 /**
  * Errors carry a stable code. The interface turns the code into plain words in the user's language;
@@ -29,6 +30,7 @@ export class ErrorFilter implements ExceptionFilter {
     if (err instanceof AppError) {
       return reply.status(err.status).send({ error: { code: err.code, details: err.details } });
     }
+    if (err instanceof NoPeriod) return reply.status(409).send({ error: { code: "no_pay_period" } });
     if (err instanceof HttpException) {
       const status = err.getStatus();
       const code = status === 404 ? "not_found" : status === 401 ? "not_signed_in" : status === 403 ? "not_allowed" : "request_failed";

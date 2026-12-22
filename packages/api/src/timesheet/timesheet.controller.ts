@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from "@nestjs/common";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { BLOCKING, DEFAULT_TENANT_ID, addDays, periodFor, periodsBetween, type DayStatus } from "@tims/domain";
+import { BLOCKING, DEFAULT_TENANT_ID, addDays, periodsBetween, type DayStatus } from "@tims/domain";
 import { PG_POOL } from "../tokens";
 import { AppError, parse } from "../errors";
 import { CurrentUser, Needs } from "../auth/guard";
@@ -290,13 +290,13 @@ export class PeriodsController {
     const g = q.payGroupId ? groups.find((x) => x.id === q.payGroupId) : groups.find((x) => x.isDefault) ?? groups[0];
     if (!g) throw new AppError("not_found", 404);
     const today = localToday();
-    const back = g.frequency === "weekly" ? addDays(today, -7 * 7) : addDays(today, -31 * 5);
+    const back = g.frequency === "weekly" ? addDays(today, -7 * 7) : addDays(today, g.frequency === "biweekly" || g.frequency === "semi_monthly" ? -14 * 7 : -31 * 5);
     const periods = periodsBetween(g, back, today).reverse();
     const locks = await this.pool.query(
       `SELECT l.id, to_char(l.from_day, 'YYYY-MM-DD') "from", l.locked_at "lockedAt", u.display_name "byName", l.override_reason "overrideReason"
          FROM period_lock l JOIN app_user u ON u.id = l.locked_by WHERE l.pay_group_id = $1`, [g.id]);
     const byFrom = new Map(locks.rows.map((l) => [l.from, l]));
-    return { payGroups: groups, payGroup: g, current: periodFor(g, today),
+    return { payGroups: groups, payGroup: g, current: periods.find((p) => p.from <= today && p.to >= today) ?? null,
       periods: periods.map((p) => ({ ...p, lock: byFrom.get(p.from) ?? null })) };
   }
 

@@ -26,6 +26,9 @@ import { TimesheetService } from "./timesheet/timesheet.service";
 import { CorrectionsController, LeaveController, PeriodsController, TimesheetController } from "./timesheet/timesheet.controller";
 import { TimesheetSettingsController } from "./timesheet/settings.controller";
 import { ReportsController } from "./timesheet/reports.controller";
+import { SalaryService } from "./salary/salary.service";
+import { SalaryRunsController } from "./salary/runs.controller";
+import { SalarySetupController } from "./salary/setup.controller";
 
 export const API_PREFIX = "api/v1";
 const VERSION: string = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8")).version;
@@ -49,9 +52,10 @@ class AppModule {
       imports: [DbModule.forPool(pool)],
       controllers: [HealthController, AuthController, SetupController, UsersController, AuditController,
         UploadsController, SourcesController, MachinesController, ImportsController, EmployeesController, EnrolmentsController, PunchesController,
-        TimesheetController, CorrectionsController, LeaveController, PeriodsController, TimesheetSettingsController, ReportsController],
+        TimesheetController, CorrectionsController, LeaveController, PeriodsController, TimesheetSettingsController, ReportsController,
+        SalaryRunsController, SalarySetupController],
       providers: [
-        AuditService, SessionService, UploadsService, TimesheetService,
+        AuditService, SessionService, UploadsService, TimesheetService, SalaryService,
         { provide: UPLOAD_DIR, useValue: uploadDir },
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: ErrorFilter },

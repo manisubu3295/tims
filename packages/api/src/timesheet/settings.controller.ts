@@ -260,6 +260,9 @@ export class TimesheetSettingsController {
   @Get("pay-groups") @Needs("attendance.view")
   async groups() {
     const r = await this.pool.query(`SELECT g.id, g.name, g.frequency, g.week_start "weekStart", g.month_start "monthStart", g.is_default "isDefault",
+              to_char(g.anchor, 'YYYY-MM-DD') anchor, g.pay_day_offset "payDayOffset",
+              (SELECT coalesce(json_agg(json_build_object('from', to_char(p.from_day, 'YYYY-MM-DD'), 'to', to_char(p.to_day, 'YYYY-MM-DD')) ORDER BY p.from_day), '[]')
+                 FROM pay_period_custom p WHERE p.pay_group_id = g.id) "customPeriods",
               (SELECT count(*)::int FROM employee e WHERE e.tenant_id = g.tenant_id AND coalesce(e.pay_group_id, CASE WHEN g.is_default THEN g.id END) = g.id) employees,
               EXISTS (SELECT 1 FROM period_lock l WHERE l.pay_group_id = g.id) "hasLocks"
          FROM pay_group g WHERE g.tenant_id = $1 ORDER BY g.is_default DESC, lower(g.name)`, [DEFAULT_TENANT_ID]);
@@ -269,10 +272,13 @@ export class TimesheetSettingsController {
   @Post("pay-groups") @Needs("settings.manage") @HttpCode(201)
   async addGroup(@CurrentUser() me: SessionUser, @Body() body: unknown) {
     const b = parse(PayGroup, body);
-    const r = await this.pool.query(`INSERT INTO pay_group (tenant_id, name, frequency, week_start, month_start) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [DEFAULT_TENANT_ID, b.name, b.frequency, b.weekStart, b.monthStart]).catch(nameTaken);
-    await auditSql(this.pool, "pay_group.created", me, { type: "pay_group", id: r.rows[0].id }, { name: b.name });
-    return { id: r.rows[0].id };
+    return this.tx(async (c) => {
+      const r = await c.query(`INSERT INTO pay_group (tenant_id, name, frequency, week_start, month_start, anchor, pay_day_offset) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        [DEFAULT_TENANT_ID, b.name, b.frequency, b.weekStart, b.monthStart, b.anchor, b.payDayOffset]).catch(nameTaken);
+      await customPeriods(c, r.rows[0].id, b);
+      await auditSql(c, "pay_group.created", me, { type: "pay_group", id: r.rows[0].id }, { name: b.name });
+      return { id: r.rows[0].id };
+    });
   }
 
   /** The period rule changes only while no period of the group is locked (locked periods must keep their dates). */
@@ -281,11 +287,12 @@ export class TimesheetSettingsController {
     const id = parse(Id, idRaw);
     const b = parse(PayGroup, body);
     return this.tx(async (c) => {
-      const cur = (await c.query(`SELECT frequency, week_start, month_start FROM pay_group WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, [id, DEFAULT_TENANT_ID])).rows[0];
+      const cur = (await c.query(`SELECT frequency, week_start, month_start, to_char(anchor, 'YYYY-MM-DD') anchor FROM pay_group WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, [id, DEFAULT_TENANT_ID])).rows[0];
       if (!cur) throw new AppError("not_found", 404);
-      const changed = cur.frequency !== b.frequency || cur.week_start !== b.weekStart || cur.month_start !== b.monthStart;
+      const changed = cur.frequency !== b.frequency || cur.week_start !== b.weekStart || cur.month_start !== b.monthStart || cur.anchor !== b.anchor;
       if (changed && (await c.query("SELECT 1 FROM period_lock WHERE pay_group_id = $1 LIMIT 1", [id])).rowCount) throw new AppError("pay_group_has_locks", 409);
-      await c.query(`UPDATE pay_group SET name = $2, frequency = $3, week_start = $4, month_start = $5 WHERE id = $1`, [id, b.name, b.frequency, b.weekStart, b.monthStart]).catch(nameTaken);
+      await c.query(`UPDATE pay_group SET name = $2, frequency = $3, week_start = $4, month_start = $5, anchor = $6, pay_day_offset = $7 WHERE id = $1`, [id, b.name, b.frequency, b.weekStart, b.monthStart, b.anchor, b.payDayOffset]).catch(nameTaken);
+      await customPeriods(c, id, b);
       await auditSql(c, "pay_group.updated", me, { type: "pay_group", id }, { name: b.name, frequency: b.frequency });
       return { ok: true };
     });
@@ -321,7 +328,26 @@ export class TimesheetSettingsController {
 }
 
 const LeaveType = z.object({ name: Name, paid: z.boolean(), halfAllowed: z.boolean().default(true), yearlyDays: z.number().min(0).max(366).multipleOf(0.5).nullable().default(null) });
-const PayGroup = z.object({ name: Name, frequency: z.enum(["weekly", "monthly"]), weekStart: z.number().int().min(1).max(7).default(1), monthStart: z.number().int().min(1).max(28).default(1) });
+const PayGroup = z.object({
+  name: Name, frequency: z.enum(["weekly", "biweekly", "semi_monthly", "monthly", "custom"]), weekStart: z.number().int().min(1).max(7).default(1), monthStart: z.number().int().min(1).max(28).default(1),
+  anchor: Day.nullable().default(null), payDayOffset: z.number().int().min(0).max(31).default(0), customPeriods: z.array(z.object({ from: Day, to: Day })).max(400).default([]),
+}).superRefine((g, ctx) => {
+  if (g.frequency === "biweekly" && !g.anchor) ctx.addIssue({ code: "custom", path: ["anchor"], message: "first day of a two-week period" });
+  const p = [...g.customPeriods].sort((a, b) => (a.from < b.from ? -1 : 1));
+  p.forEach((x, i) => {
+    if (x.to < x.from || Date.parse(x.to) - Date.parse(x.from) > 61 * 86_400_000) ctx.addIssue({ code: "custom", path: ["customPeriods"], message: "bad dates" });
+    if (i && p[i - 1]!.to >= x.from) ctx.addIssue({ code: "custom", path: ["customPeriods"], message: "periods overlap" });
+  });
+});
+
+/** Custom periods as entered; one that is already locked must stay exactly as it was. */
+async function customPeriods(c: PoolClient, id: string, g: z.infer<typeof PayGroup>) {
+  if (g.frequency !== "custom") return;
+  const locked = await c.query("SELECT to_char(from_day, 'YYYY-MM-DD') f, to_char(to_day, 'YYYY-MM-DD') t FROM period_lock WHERE pay_group_id = $1", [id]);
+  if (locked.rows.some((l) => !g.customPeriods.some((p) => p.from === l.f && p.to === l.t))) throw new AppError("pay_group_has_locks", 409);
+  await c.query("DELETE FROM pay_period_custom WHERE pay_group_id = $1", [id]);
+  await c.query("INSERT INTO pay_period_custom (pay_group_id, from_day, to_day) SELECT $1, * FROM unnest($2::date[], $3::date[])", [id, g.customPeriods.map((p) => p.from), g.customPeriods.map((p) => p.to)]);
+}
 
 function nameTaken(e: { code?: string }): never {
   if (e.code === "23505") throw new AppError("name_taken", 409, [{ field: "name", problem: "taken" }]);

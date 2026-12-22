@@ -29,7 +29,10 @@ export class TimesheetService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
   async payGroups(db: Db = this.pool): Promise<PayGroup[]> {
-    const r = await db.query(`SELECT id, name, frequency, week_start "weekStart", month_start "monthStart", is_default "isDefault"
+    const r = await db.query(`SELECT id, name, frequency, week_start "weekStart", month_start "monthStart", is_default "isDefault",
+                                     to_char(anchor, 'YYYY-MM-DD') anchor, pay_day_offset "payDayOffset",
+                                     (SELECT coalesce(json_agg(json_build_object('from', to_char(p.from_day, 'YYYY-MM-DD'), 'to', to_char(p.to_day, 'YYYY-MM-DD')) ORDER BY p.from_day), '[]')
+                                        FROM pay_period_custom p WHERE p.pay_group_id = pay_group.id) "customPeriods"
                                 FROM pay_group WHERE tenant_id = $1 ORDER BY is_default DESC, lower(name)`, [DEFAULT_TENANT_ID]);
     return r.rows;
   }
@@ -47,11 +50,12 @@ export class TimesheetService {
   async compute(from: string, to: string, ids?: string[], db: Db = this.pool): Promise<{ views: EmployeeView[]; loaded: Loaded }> {
     const loaded = await loadInputs(db, from, to, ids);
     const locks = await this.locks(db, from, to);
+    const anyLock = await db.query(
+      `SELECT x.lock_id, x.employee_id, x.result FROM period_lock_employee x JOIN period_lock l ON l.id = x.lock_id WHERE x.lock_id = ANY($1) AND x.employee_id = ANY($2) ORDER BY l.locked_at DESC`,
+      [locks.map((l) => l.id), loaded.employees.map((e) => e.id)]);
     const lockedDays = new Map<string, Map<string, DayResult>>(); // employee -> date -> locked day
-    if (locks.length) {
-      const r = await db.query(`SELECT lock_id, employee_id, result FROM period_lock_employee WHERE lock_id = ANY($1) AND employee_id = ANY($2)`,
-        [locks.map((l) => l.id), loaded.employees.map((e) => e.id)]);
-      for (const row of r.rows) {
+    {
+      for (const row of anyLock.rows) {                                     // the earliest lock is applied last and wins
         const m = lockedDays.get(row.employee_id) ?? new Map<string, DayResult>();
         for (const d of (row.result as EmployeeResult).days) m.set(d.date, d);
         lockedDays.set(row.employee_id, m);
@@ -63,7 +67,7 @@ export class TimesheetService {
       const mine = lockedDays.get(e.id);
       const days: DayView[] = res.days.map((d) => {
         const inLock = groupLocks.some((l) => d.date >= l.from && d.date <= l.to);
-        const saved = inLock ? mine?.get(d.date) : undefined;
+        const saved = mine?.get(d.date);
         return saved ? { ...saved, locked: true } : { ...d, locked: inLock };
       });
       return { employee: e, days, weeks: res.weeks };
@@ -144,6 +148,7 @@ export class TimesheetService {
       await client.query("BEGIN");
       const l = (await client.query(`SELECT id, to_char(from_day, 'YYYY-MM-DD') "from", to_char(to_day, 'YYYY-MM-DD') "to" FROM period_lock WHERE id = $1 FOR UPDATE`, [lockId])).rows[0];
       if (!l) throw new AppError("not_found", 404);
+      if ((await client.query("SELECT 1 FROM salary_run WHERE lock_id = $1", [lockId])).rowCount) throw new AppError("period_has_salary", 409);
       const own = await client.query(`SELECT count(*)::int n FROM timesheet_adjustment WHERE lock_id = $1`, [lockId]);
       if (own.rows[0].n) throw new AppError("period_has_adjustments", 409); // later punches already adjusted against it
       await client.query(`UPDATE timesheet_adjustment SET carried_by = NULL WHERE carried_by = $1`, [lockId]);
@@ -160,7 +165,9 @@ export class TimesheetService {
     const r = await db.query(
       `SELECT 1 FROM period_lock l JOIN employee e ON e.id = $1
         WHERE l.pay_group_id = coalesce(e.pay_group_id, (SELECT id FROM pay_group WHERE tenant_id = e.tenant_id AND is_default))
-          AND $2::date BETWEEN l.from_day AND l.to_day`, [employeeId, day]);
+          AND $2::date BETWEEN l.from_day AND l.to_day
+       UNION ALL
+       SELECT 1 FROM period_lock_employee x JOIN period_lock l ON l.id = x.lock_id WHERE x.employee_id = $1 AND $2::date BETWEEN l.from_day AND l.to_day`, [employeeId, day]);
     if (r.rowCount) throw new AppError("period_locked", 409);
   }
 

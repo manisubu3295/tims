@@ -13,7 +13,10 @@ export type AuditAction =
   | "machine.complete_set" | "shift.created" | "shift.updated" | "shift.assigned" | "shift.assignment_ended" | "rules.changed"
   | "holiday.added" | "holiday.removed" | "leave_type.created" | "leave_type.updated" | "pay_group.created" | "pay_group.updated"
   | "settings.confirmed" | "settings.unconfirmed" | "attendance.corrected" | "attendance.correction_withdrawn" | "attendance.ot_approved"
-  | "leave.entered" | "leave.removed" | "period.locked" | "period.reopened";
+  | "leave.entered" | "leave.removed" | "period.locked" | "period.reopened"
+  | "salary.run_created" | "salary.run_approved" | "salary.run_reopened" | "salary.run_discarded" | "salary.weekly_ot"
+  | "salary.one_off_added" | "salary.one_off_removed" | "salary.pieces_entered" | "salary.advance_skip" | "salary.paid" | "salary.unpaid"
+  | "salary.field_added" | "salary.component_saved" | "salary.structure_saved" | "salary.employee_set" | "salary.advance_added" | "salary.advance_changed";
 
 export interface Actor { id: string | null; username: string | null }
 
