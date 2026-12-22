@@ -23,14 +23,14 @@ export function Attendance() {
         <NavLink to="/attendance/punches">{t("att.tabPunches")}</NavLink>
       </nav>
       <Routes>
-        <Route index element={<Navigate to="day" replace />} />
+        <Route index element={<Navigate to="/attendance/day" replace />} />
         <Route path="day" element={<DayView />} />
         <Route path="week" element={<GridView span="week" />} />
         <Route path="month" element={<GridView span="month" />} />
         <Route path="check" element={<CheckView />} />
         <Route path="approve" element={<Approve />} />
         <Route path="punches" element={<Punches />} />
-        <Route path="*" element={<Navigate to="day" replace />} />
+        <Route path="*" element={<Navigate to="/attendance/day" replace />} />
       </Routes>
     </section>
   );

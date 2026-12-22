@@ -65,7 +65,10 @@ describe("eSSL eTimeTrackLite (Access) profile", () => {
   it("never reads templates, ID numbers or passwords", async () => {
     const r = await parseFile(s.file("essl-etimetracklite.mdb"), "essl.mdb");
     expect(r.tablesRead).not.toContain("EmployeesBio");
-    expect(r.tablesRead).not.toContain("AttendanceLogs");
+    // AttendanceLogs feeds only the comparison report: every punch still comes from the DeviceLogs tables
+    expect(r.punches.length).toBe(s.expected.essl.rawRows);
+    expect(Object.keys(r.vendorDays![0]!).sort()).toEqual(["day", "deviceCode", "firstIn", "lastOut", "status"]);
+    expect(r.vendorDays!.some((d) => d.firstIn?.startsWith("1900") || d.lastOut?.startsWith("1900"))).toBe(false);
     const text = JSON.stringify(r);
     expect(text).not.toContain("FAKE-AADHAAR");
     expect(text).not.toContain("FAKEPW");

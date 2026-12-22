@@ -1117,7 +1117,20 @@
     "ot_holiday": "விடுமுறை நாள்",
     "weekOf": "{day} வாரம்",
     "notYet": "இன்னும் இல்லை",
-    "employeeFoot": "வருகை {present}, வரவில்லை {absent}, விடுப்பு {leave}, ஊதிய நாட்கள் {paid}. ஊதிய நேரம் {hours}, கூடுதல் நேரம் {ot}, தாமத நாட்கள் {late}."
+    "employeeFoot": "வருகை {present}, வரவில்லை {absent}, விடுப்பு {leave}, ஊதிய நாட்கள் {paid}. ஊதிய நேரம் {hours}, கூடுதல் நேரம் {ot}, தாமத நாட்கள் {late}.",
+    "kind_compare": "eSSL உடன் ஒப்பீடு",
+    "about_compare": "eSSL காட்டும் முடிவு பதிவுகளிலிருந்து வேறுபடும் நாட்கள்.",
+    "col_timsIn": "வரவு, TIMS",
+    "col_timsOut": "வெளியேற்றம், TIMS",
+    "col_vendorIn": "வரவு, eSSL",
+    "col_vendorOut": "வெளியேற்றம், eSSL",
+    "col_difference": "வேறுபாடு",
+    "diff_vendor_empty": "eSSL நேரம் காட்டவில்லை",
+    "diff_tims_empty": "TIMS-இல் பதிவுகள் இல்லை",
+    "diff_times_differ": "நேரங்கள் வேறுபடுகின்றன",
+    "compareFoot": "{total} பணியாளர் நாட்களில் {n} வேறுபடுகின்றன. TIMS பதிவுகளையே பயன்படுத்துகிறது; eSSL முடிவு சரிபார்க்க மட்டும்.",
+    "compareSame": "{n} பணியாளர் நாட்களும் பொருந்துகின்றன.",
+    "compareNone": "இந்த நாட்களுக்கு eSSL முடிவுகள் இல்லை. முதலில் eSSL Access கோப்பை இறக்குமதி செய்யுங்கள்."
   },
   "salary": {
     "runs": "சம்பளக் கணக்கீடுகள்",

@@ -5,10 +5,10 @@ import { DEFAULT_TENANT_ID } from "@tims/domain";
 import { PG_POOL } from "../tokens";
 import { AppError, parse } from "../errors";
 import { Needs } from "../auth/guard";
-import { TimesheetService } from "./timesheet.service";
+import { TimesheetService, type EmployeeView } from "./timesheet.service";
 import { totals } from "./timesheet.controller";
 
-export const REPORTS = ["daily", "weekly", "muster", "late_early", "overtime", "missing", "employee"] as const;
+export const REPORTS = ["daily", "weekly", "muster", "late_early", "overtime", "missing", "employee", "compare"] as const;
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 /**
@@ -62,6 +62,44 @@ export class ReportsController {
       case "missing":
         return { ...head, rows: views.flatMap((v) => v.days.filter((d) => d.exceptions.some((e) => e.code === "missing_punch")).map((d) => ({
           ...who(v), date: d.date, shift: shiftNames(d.shiftIds), punches: d.punches, status: d.status }))) };
+      case "compare": return { ...head, ...(await this.compare(views, q.from, q.to)) };
     }
+  }
+
+  /**
+   * TIMS beside the vendor's own day results, only where they differ. Looks only at the days the vendor's file covers,
+   * and only at employees who belong to that system.
+   */
+  private async compare(views: EmployeeView[], from: string, to: string) {
+    const cover = await this.pool.query(`SELECT source_id, to_char(min(day), 'YYYY-MM-DD') a, to_char(max(day), 'YYYY-MM-DD') b FROM vendor_day GROUP BY source_id`);
+    const r = await this.pool.query(
+      `SELECT e.employee_id, e.source_id, s.name source, to_char(v.day, 'YYYY-MM-DD') "day", to_char(v.first_in, 'YYYY-MM-DD HH24:MI:SS') "in", to_char(v.last_out, 'YYYY-MM-DD HH24:MI:SS') "out", v.status
+         FROM enrolment e JOIN source s ON s.id = e.source_id LEFT JOIN vendor_day v ON v.source_id = e.source_id AND v.enrolled = e.enrolled AND v.day BETWEEN $2 AND $3
+        WHERE e.state = 'linked' AND e.employee_id = ANY($1) AND e.source_id = ANY($4)`,
+      [views.map((v) => v.employee.id), from, to, cover.rows.map((c) => c.source_id)]);
+    const days = new Map(r.rows.filter((x) => x.day).map((x) => [`${x.employee_id}|${x.day}`, x]));
+    const system = new Map(r.rows.map((x) => [x.employee_id, x]));
+    const range = new Map(cover.rows.map((c) => [c.source_id, c]));
+    const minute = (t: string | null) => t?.slice(0, 16) ?? null;
+    const rows = [];
+    let compared = 0;
+    for (const v of views) {
+      const s = system.get(v.employee.id), c = s && range.get(s.source_id);
+      if (!c) continue;
+      for (const d of v.days) {
+        if (d.date < c.a || d.date > c.b) continue;
+        const x = days.get(`${v.employee.id}|${d.date}`);
+        const mine = [minute(d.firstIn), minute(d.lastOut)], theirs = [minute(x?.in ?? null), minute(x?.out ?? null)];
+        if (!mine[0] && !mine[1] && !theirs[0] && !theirs[1]) continue;
+        compared++;
+        // one punch: some versions repeat it as the out time
+        const same = mine[0] === theirs[0] && (mine[1] === theirs[1] || (!mine[1] && theirs[1] === theirs[0]) || (!theirs[1] && mine[1] === mine[0]));
+        if (same) continue;
+        const difference = !theirs[0] && !theirs[1] ? "vendor_empty" : !mine[0] && !mine[1] ? "tims_empty" : "times_differ";
+        rows.push({ code: v.employee.code, name: v.employee.name, department: v.employee.department, date: d.date, source: s.source, firstIn: d.firstIn, lastOut: d.lastOut,
+          vendorIn: x?.in ?? null, vendorOut: x?.out ?? null, vendorStatus: x?.status ?? null, difference });
+      }
+    }
+    return { rows, compared };
   }
 }

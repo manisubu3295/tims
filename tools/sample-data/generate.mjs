@@ -86,6 +86,18 @@ for (const p of [...punches].sort((a, b) => a.download - b.download)) {
   byTable.get(t).push(p);
 }
 
+// ---------- eSSL's own day results for 3 Nov: right for most people, wrong for three ----------
+const compare = [];
+const attendance = employees.slice(0, 40).flatMap((e) => {
+  const times = punches.filter((p) => p.user === e.deviceCode && fmt(p.at).startsWith("2026-11-03")).map((p) => p.at).sort((a, b) => a - b);
+  const kept = []; for (const t of times) if (!kept.length || t - kept.at(-1) > 120_000) kept.push(t);
+  const none = "1900-01-01 00:00:00", fault = kept.length ? ["empty", "no row", "wrong time"][compare.length] : undefined;
+  if (fault) compare.push({ code: e.code, difference: fault === "wrong time" ? "times_differ" : "vendor_empty" });
+  if (fault === "no row") return [];
+  if (fault === "empty" || !kept.length) return [["2026-11-03 00:00:00", e.id, none, none, "Absent"]];
+  return [["2026-11-03 00:00:00", e.id, fmt(fault ? addSec(kept[0], 600) : kept[0]), kept.length > 1 ? fmt(kept.at(-1)) : none, "Present"]];
+});
+
 const fakeBlob = Buffer.from("FAKE-FINGERPRINT-TEMPLATE-DO-NOT-IMPORT").toString("base64");
 const esslSpec = {
   tables: [
@@ -106,7 +118,7 @@ const esslSpec = {
       rows: rows.map((p, i) => [i + 1, fmt(p.download), p.device, p.user, fmt(p.at), "", "", "in"]) })),
     { name: "AttendanceLogs", columns: [{ name: "AttendanceDate", type: "DATETIME" }, { name: "EmployeeId", type: "LONG" },
       { name: "InTime", type: "TEXT(30)" }, { name: "OutTime", type: "TEXT(30)" }, { name: "Status", type: "TEXT(20)" }],
-      rows: [["2026-11-03 00:00:00", 1, "1900-01-01 00:00:00", "1900-01-01 00:00:00", "Absent"]] },
+      rows: attendance },
   ],
 };
 function logColumns() {
@@ -195,7 +207,7 @@ const expected = {
   essl: {
     rawRows: punches.length, uniquePunches: esslUnique, tables: [...byTable.keys()],
     devicesWithPunches: [...new Set(punches.map((p) => p.device))].sort(),
-    employees: employees.length, duplicateDeviceCodes: ["99"], resignedPunching: ["38", "39"], unmatchedUsers: ["77"],
+    employees: employees.length, duplicateDeviceCodes: ["99"], resignedPunching: ["38", "39"], unmatchedUsers: ["77"], compare,
     firstPunch: fmt(punches.reduce((a, b) => (a.at < b.at ? a : b)).at), lastPunch: fmt(punches.reduce((a, b) => (a.at > b.at ? a : b)).at),
   },
   csv: { dataRows: csvRows.length, badRows: 2, uniquePunches: uniq(csvRows), machineSerial: "CGXK204860131" },

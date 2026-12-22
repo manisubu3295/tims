@@ -1117,7 +1117,20 @@
     "ot_holiday": "Holiday",
     "weekOf": "Week of {day}",
     "notYet": "Not yet",
-    "employeeFoot": "Present {present}, absent {absent}, leave {leave}, paid days {paid}. Paid hours {hours}, overtime {ot}, days late {late}."
+    "employeeFoot": "Present {present}, absent {absent}, leave {leave}, paid days {paid}. Paid hours {hours}, overtime {ot}, days late {late}.",
+    "kind_compare": "Compare with eSSL",
+    "about_compare": "Days where eSSL's own result differs from the punches.",
+    "col_timsIn": "In, TIMS",
+    "col_timsOut": "Out, TIMS",
+    "col_vendorIn": "In, eSSL",
+    "col_vendorOut": "Out, eSSL",
+    "col_difference": "Difference",
+    "diff_vendor_empty": "eSSL shows no times",
+    "diff_tims_empty": "TIMS has no punches",
+    "diff_times_differ": "Times differ",
+    "compareFoot": "{n} of {total} employee days differ. TIMS uses the punches; eSSL's result is shown only for checking.",
+    "compareSame": "All {n} employee days match.",
+    "compareNone": "No eSSL results for these days. Import the eSSL Access file first."
   },
   "salary": {
     "runs": "Salary runs",

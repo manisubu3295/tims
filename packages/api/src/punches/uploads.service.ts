@@ -427,6 +427,17 @@ export class UploadsService {
         added += r.rowCount ?? 0;
       }
 
+      // the vendor's own day results: for the comparison report only
+      const vd = (p.parsed.vendorDays ?? []).filter((v) => inRange(v.day, p.range));
+      for (let i = 0; i < vd.length; i += 10_000) {
+        const c = vd.slice(i, i + 10_000);
+        await client.query(
+          `INSERT INTO vendor_day (source_id, enrolled, day, first_in, last_out, status, import_id)
+           SELECT $1, e, d, i, o, s, $2 FROM unnest($3::text[], $4::date[], $5::timestamp[], $6::timestamp[], $7::text[]) t(e, d, i, o, s)
+           ON CONFLICT (source_id, enrolled, day) DO UPDATE SET first_in = EXCLUDED.first_in, last_out = EXCLUDED.last_out, status = EXCLUDED.status, import_id = EXCLUDED.import_id`,
+          [p.source.id, importId, c.map((x) => x.deviceCode), c.map((x) => x.day), c.map((x) => x.firstIn), c.map((x) => x.lastOut), c.map((x) => x.status)]);
+      }
+
       // enrolled numbers and employees
       let created = 0;
       const matching = { linked: 0, create: 0, suggested: 0, unmatched: 0, ambiguous: 0 };

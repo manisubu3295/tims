@@ -40,7 +40,7 @@ export function Settings() {
         {can("users.manage") && <Route path="users" element={<Users />} />}
         {can("audit.view") && <Route path="activity" element={<Activity />} />}
         <Route path="account" element={<Account />} />
-        <Route path="*" element={<Navigate to="account" replace />} />
+        <Route path="*" element={<Navigate to="/settings/account" replace />} />
       </Routes>
     </section>
   );

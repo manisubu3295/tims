@@ -1,7 +1,7 @@
-import type { Container, ParsedPerson, ParseResult, Profile, Tabular } from "./types";
+import type { Container, ParsedPerson, ParseResult, Profile, Tabular, VendorDay } from "./types";
 import { ConnectorError } from "./types";
 import { Collector, normaliseEnrolled } from "./mapping";
-import { dateToDay, dateToWallClock, YEAR_MIN, currentMaxYear } from "./wallclock";
+import { dateToDay, dateToWallClock, isRealDate, YEAR_MIN, currentMaxYear } from "./wallclock";
 
 type MDBReaderT = import("mdb-reader").default;
 type TableT = ReturnType<MDBReaderT["getTable"]>;
@@ -133,7 +133,33 @@ export function readEssl(r: MDBReaderT, maxYear = currentMaxYear()): ParseResult
     }
     tablesRead.push(name);
   }
-  return c.result("access", "essl", people, tablesRead);
+  const vendorDays = readVendorDays(r, people, tablesRead);
+  return { ...c.result("access", "essl", people, tablesRead), vendorDays };
+}
+
+/** eSSL writes these times as text; 1900-01-01 means "none". Anything that is not a plain date and time counts as none. */
+function vendorTime(v: unknown): string | null {
+  const s = v instanceof Date ? dateToWallClock(v) : str(v);
+  const m = s ? /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})(:\d{2})?/.exec(s) : null;
+  return m && Number(m[1]!.slice(0, 4)) >= YEAR_MIN && isRealDate(+m[1]!.slice(0, 4), +m[1]!.slice(5, 7), +m[1]!.slice(8)) && m[2]! < "24:00" && m[2]!.slice(3) < "60" ? `${m[1]} ${m[2]}${m[3] ?? ":00"}` : null;
+}
+
+/** AttendanceLogs: often incomplete, so it feeds only the comparison report. A missing table or column just means no comparison. */
+function readVendorDays(r: MDBReaderT, people: ParsedPerson[], tablesRead: string[]): VendorDay[] {
+  const t = table(r, "AttendanceLogs", false);
+  if (!t || !t.rowCount) return [];
+  const cDay = col(t, "AttendanceDate", false), cEmp = col(t, "EmployeeId", false), cIn = col(t, "InTime", false), cOut = col(t, "OutTime", false), cStatus = col(t, "Status", false);
+  if (!cDay || !cEmp || !cIn || !cOut) return [];
+  const uses = new Map<string, number>();
+  for (const p of people) uses.set(p.deviceCode, (uses.get(p.deviceCode) ?? 0) + 1);
+  const code = new Map(people.filter((p) => uses.get(p.deviceCode) === 1).map((p) => [p.key, p.deviceCode]));   // a shared number belongs to nobody for certain
+  const out = new Map<string, VendorDay>();
+  for (const x of t.getData({ columns: [cDay, cEmp, cIn, cOut, cStatus].filter((c): c is string => !!c) })) {
+    const deviceCode = code.get(String(x[cEmp])), day = dateToDay(x[cDay]);
+    if (deviceCode && day) out.set(`${deviceCode}|${day}`, { deviceCode, day, firstIn: vendorTime(x[cIn]), lastOut: vendorTime(x[cOut]), status: cStatus ? str(x[cStatus])?.slice(0, 40) ?? null : null });
+  }
+  tablesRead.push(t.name);
+  return [...out.values()];
 }
 
 /** ZKTeco att2000.mdb. CHECKINOUT joined to USERINFO on USERID; the enrolled number is Badgenumber. Not yet checked on a real client file. */

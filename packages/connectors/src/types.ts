@@ -41,6 +41,9 @@ export type RejectReason =
 
 export interface Rejected { row: number; reason: RejectReason; value?: string }
 
+/** What the vendor's software says about one person's day. For the comparison report only; never a source of punches. */
+export interface VendorDay { deviceCode: string; day: string; firstIn: WallClock | null; lastOut: WallClock | null; status: string | null }
+
 export interface ParseResult {
   format: FileFormat;
   profile: Profile | null;
@@ -51,6 +54,7 @@ export interface ParseResult {
   rejectedCount: number;
   rowsRead: number;
   tablesRead: string[];
+  vendorDays?: VendorDay[];
 }
 
 /** Column choice for tabular files (text, Excel, an Access table without a profile). Indexes into `columns`. */

@@ -97,6 +97,15 @@ describe.skipIf(!hasDb)("Phase 2: upload, column matching, raw store, employee m
     expect((await call("POST", `/uploads/${u.body.upload.id}/import`, { sourceId: ids.essl, range: all }, hrCookie)).status).toBe(409);
   });
 
+  it("comparison report: only the days where eSSL's own result differs, and it never touches the timesheet", async () => {
+    const r = await call("GET", "/reports/compare?from=2026-11-01&to=2026-11-30", undefined, viewerCookie);
+    expect(r.status).toBe(200);
+    expect(r.body.rows.map((x: any) => ({ code: x.code, difference: x.difference }))).toEqual(expected.essl.compare);
+    expect(new Set(r.body.rows.map((x: any) => x.date))).toEqual(new Set(["2026-11-03"]));       // the vendor's table covers one day only
+    expect(r.body.compared).toBeGreaterThan(30);
+    expect((await call("GET", "/reports/compare?from=2026-11-10&to=2026-11-12")).body).toMatchObject({ rows: [], compared: 0 });
+  });
+
   it("stores the machine's wall-clock time unchanged", async () => {
     const r = await pool.query("SELECT to_char(min(punch_at), 'YYYY-MM-DD HH24:MI:SS') t FROM raw_punch");
     expect(r.rows[0].t).toBe(expected.essl.firstPunch);

@@ -52,3 +52,4 @@ Each entry: date, decision, reason.
 | 46 | 2026-12-23 | Negative pay blocks approval | HR must skip an advance or change a line; TIMS never silently pays zero or carries a debt. |
 | 47 | 2026-12-23 | The calendar-month split shares each payslip by paid days; the last month takes the rounding, so shares add up exactly | Spec: the run keeps the week whole, reports may split it. |
 | 48 | 2026-12-23 | PDFs in the desktop app: a hidden window prints only our own `/print/` pages, reached through one preload function | Tamil needs Chromium's shaping; the page gets no other access to the PC. |
+| 49 | 2026-12-23 | eSSL `AttendanceLogs` stored in its own table (`vendor_day`) and read only by the comparison report; numbers shared by two employees are left out | Spec: never a source. A separate table makes it impossible for timesheets to use it by accident. |

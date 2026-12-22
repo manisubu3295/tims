@@ -6,14 +6,14 @@ import { ErrorNotice, Field } from "../components/ui";
 import { addDays, clock, day, monday, monthEnd, monthName, monthStart, today, weekday } from "../format";
 import { download, fileName, show, toCsv, toXlsx, type Cell, type Column, type Table } from "../export";
 
-export const REPORT_KINDS = ["daily", "weekly", "muster", "late_early", "overtime", "missing", "employee"] as const;
+export const REPORT_KINDS = ["daily", "weekly", "muster", "late_early", "overtime", "missing", "employee", "compare"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 type T = (k: string, v?: Record<string, string | number>) => string;
 
 interface DayRow { code: string; name: string; department: string | null; date: string; shift: string; status: DayStatus; firstIn: string | null; lastOut: string | null;
   workedMinutes: number; breakMinutes: number; payableMinutes: number; lateMinutes: number; earlyMinutes: number; otMinutes: number; otApprovedMinutes: number | null; exceptions: string[] }
 interface GridRow { code: string; name: string; department: string | null; days: { date: string; status: DayStatus; payableMinutes: number; otMinutes: number }[]; totals: Totals }
-export interface Report { kind: ReportKind; from: string; to: string; company: string; generatedAt: string; rows: any[]; totals?: Totals | null }
+export interface Report { kind: ReportKind; from: string; to: string; company: string; generatedAt: string; rows: any[]; totals?: Totals | null; compared?: number }
 
 /** Report figures into one table, used by the preview, the CSV, the Excel file and the PDF alike. */
 export function buildTable(r: Report, t: T, loc: string): Table {
@@ -60,6 +60,10 @@ export function buildTable(r: Report, t: T, loc: string): Table {
     case "missing":
       return { ...base, columns: [...who, C("reports.col_date"), C("att.shift"), C("reports.col_punches")],
         rows: r.rows.map((x: any) => [x.code, x.name, weekday(x.date, loc), x.shift, (x.punches as string[]).map((p) => clock(p, loc, x.date)).join(", ")]) };
+    case "compare":
+      return { ...base, columns: [...who, C("reports.col_date"), C("reports.col_timsIn"), C("reports.col_timsOut"), C("reports.col_vendorIn"), C("reports.col_vendorOut"), C("reports.col_difference")],
+        rows: r.rows.map((x: any) => [x.code, x.name, weekday(x.date, loc), clock(x.firstIn, loc, x.date), clock(x.lastOut, loc, x.date), clock(x.vendorIn, loc, x.date), clock(x.vendorOut, loc, x.date), t(`reports.diff_${x.difference}`)]),
+        foot: t("reports.compareFoot", { n: r.rows.length, total: r.compared ?? 0 }) };
   }
 }
 const LEGEND_KEYS: DayStatus[] = ["present", "half_day", "absent", "leave", "weekly_off", "holiday", "exception", "waiting"];
@@ -147,7 +151,7 @@ export function Reports() {
               <button className="btn quiet" disabled={!table.rows.length || busy === "pdf"} onClick={pdf}>{t("reports.pdf")}</button>
             </div>
           </div>
-          {table.rows.length === 0 ? <p className="muted">{t("reports.empty")}</p> : <ReportTable table={table} limit={300} />}
+          {table.rows.length === 0 ? <p className="muted">{kind === "compare" ? t(report?.compared ? "reports.compareSame" : "reports.compareNone", { n: report?.compared ?? 0 }) : t("reports.empty")}</p> : <ReportTable table={table} limit={300} />}
         </div>
       )}
     </section>
