@@ -1,0 +1,51 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import en from "../src/i18n/en.json";
+import ta from "../src/i18n/ta.json";
+
+// paths are arrays: some keys (audit actions like "login.success") contain dots themselves
+const paths = (o: unknown, p: string[] = []): string[][] =>
+  Object.entries(o as Record<string, unknown>).flatMap(([k, v]) => (typeof v === "string" ? [[...p, k]] : paths(v, [...p, k])));
+const keys = (o: unknown) => paths(o).map((p) => p.join("\u0000"));
+const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+const get = (o: unknown, k: string) => k.split("\u0000").reduce<any>((a, p) => a?.[p], o);
+
+describe("language files", () => {
+  it("Tamil has exactly the same keys as English", () => {
+    expect(keys(ta).sort()).toEqual(keys(en).sort());
+  });
+  it("placeholders match in every string", () => {
+    for (const k of keys(en)) expect(vars(get(ta, k)), k).toEqual(vars(get(en, k)));
+  });
+  it("no Tamil string is left in English", () => {
+    const same = keys(en).filter((k) => get(en, k) === get(ta, k) && !/^\{?\w*\}?$/.test(get(en, k)));
+    expect(same).toEqual([]);
+  });
+  it("every t('...') key used in the code exists", () => {
+    const src = join(__dirname, "..", "src");
+    const files: string[] = [];
+    const walk = (d: string) => readdirSync(d).forEach((f) => { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(f) && files.push(p); });
+    walk(src);
+    const all = new Set(paths(en).map((p) => p.join(".")));
+    const missing: string[] = [];
+    for (const f of files) for (const m of readFileSync(f, "utf8").matchAll(/\bt\(\s*"([a-zA-Z0-9_.]+)"/g)) if (!all.has(m[1]!)) missing.push(`${m[1]} in ${f}`);
+    expect(missing).toEqual([]);
+  });
+  it("covers every API error code and audit action the API can send", () => {
+    const api = join(__dirname, "..", "..", "api", "src");
+    const codes = new Set<string>();
+    const actions = new Set<string>();
+    const walk = (d: string) => readdirSync(d).forEach((f) => {
+      const p = join(d, f);
+      if (statSync(p).isDirectory()) return walk(p);
+      const s = readFileSync(p, "utf8");
+      for (const m of s.matchAll(/new AppError\(\s*"([a-z_]+)"/g)) codes.add(m[1]!);
+      for (const m of s.matchAll(/\|\s*"([a-z_]+\.[a-z_]+)"/g)) actions.add(m[1]!);
+    });
+    walk(api);
+    const errs = Object.keys((en as any).errors);
+    expect([...codes].filter((c) => !errs.includes(c))).toEqual([]);
+    expect([...actions].filter((a) => !(a in (en as any).audit.actions))).toEqual([]);
+  });
+});

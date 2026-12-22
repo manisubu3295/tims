@@ -1,0 +1,61 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+// Bundled font: Latin + Tamil subsets, no network request.
+import "@fontsource/hind-madurai/400.css";
+import "@fontsource/hind-madurai/500.css";
+import "@fontsource/hind-madurai/600.css";
+import "./styles.css";
+import { applyBrand } from "./brand";
+import { I18nProvider, useI18n } from "./i18n/i18n";
+import { AuthProvider, useAuth } from "./auth";
+import { ErrorNotice, Solo } from "./components/ui";
+import { Setup } from "./pages/Setup";
+import { ForcedPasswordChange, SignIn } from "./pages/SignIn";
+import { Shell } from "./pages/Shell";
+import { Home, Later } from "./pages/Home";
+import { Settings } from "./pages/Settings";
+
+function App() {
+  const { state, refresh } = useAuth();
+  const { t } = useI18n();
+  switch (state.status) {
+    case "loading": return <Solo><p className="muted" role="status">{t("app.loading")}</p></Solo>;
+    case "offline": return (
+      <Solo>
+        <ErrorNotice error={state.error} />
+        <div className="actions"><button className="btn" onClick={() => void refresh()}>{t("common.continue")}</button></div>
+      </Solo>
+    );
+    case "needsSetup": return <Setup />;
+    case "signedOut": return <SignIn reason={state.reason} />;
+    case "signedIn":
+      if (state.me.mustChangePassword) return <ForcedPasswordChange />;
+      return (
+        <Routes>
+          <Route element={<Shell />}>
+            <Route index element={<Home />} />
+            <Route path="attendance" element={<Later what="attendance" />} />
+            {state.me.permissions.includes("salary.view") && <Route path="salary" element={<Later what="salary" />} />}
+            <Route path="reports" element={<Later what="reports" />} />
+            <Route path="machines" element={<Later what="machines" />} />
+            <Route path="settings/*" element={<Settings />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      );
+  }
+}
+
+applyBrand();
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <I18nProvider>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </I18nProvider>
+    </BrowserRouter>
+  </StrictMode>,
+);

@@ -1,0 +1,12 @@
+{
+  "name": "@tims/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -b",
+    "start": "tsc -b && electron .",
+    "shots": "tsc -b && electron scripts/shots.cjs"
+  },
+  "devDependencies": { "@types/node": "^26.0.0", "electron": "45.8.2", "typescript": "^7.1.2" }
+}

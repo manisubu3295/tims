@@ -84,11 +84,13 @@ export async function createApp(o: CreateAppOptions): Promise<NestFastifyApplica
   // The web interface: static files, with index.html for client-side routes.
   if (o.webDir && existsSync(join(o.webDir, "index.html"))) {
     await f.register(fastifyStatic, { root: o.webDir, prefix: "/", wildcard: false, index: ["index.html"] });
-    f.setNotFoundHandler((req, reply) => {
-      if (req.method === "GET" && !req.url.startsWith(`/${API_PREFIX}`) && !/\.[a-z0-9]+$/i.test(req.url.split("?")[0]!)) {
-        return reply.type("text/html").sendFile("index.html");
+    // Static files are registered as exact routes (wildcard: false), so this catch-all only sees the rest.
+    f.get("/*", (req, reply) => {
+      const path = req.url.split("?")[0]!;
+      if (path.startsWith(`/${API_PREFIX}`) || /\.[a-z0-9]+$/i.test(path)) {
+        return reply.status(404).send({ error: { code: "not_found" } });
       }
-      return reply.status(404).send({ error: { code: "not_found" } });
+      return reply.type("text/html").header("Cache-Control", "no-cache").sendFile("index.html");
     });
   }
   await app.init();
