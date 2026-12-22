@@ -23,5 +23,13 @@
     "rxjs": "^7.8.2",
     "zod": "^4.6.7"
   },
-  "devDependencies": { "@types/node": "^26.0.0", "@types/pg": "^8.15.0", "typescript": "^7.1.2", "vitest": "^5.1.2" }
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "@types/pg": "^8.15.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "files": [
+    "dist"
+  ]
 }
