@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { NavLink, Navigate, Route, Routes } from "react-router";
-import { api, type EmployeeRow, type EnrolmentRow } from "../api";
+import { api, type EmployeeRow, type EnrolmentRow, type PayGroup } from "../api";
 import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice } from "../components/ui";
@@ -92,13 +92,16 @@ function AllEmployees() {
 function EditEmployee({ employee, onClose, onSaved }: { employee: EmployeeRow | null; onClose: () => void; onSaved: (m: string) => void }) {
   const { t } = useI18n();
   const [f, setF] = useState({ code: employee?.code ?? "", name: employee?.nameMissing ? "" : employee?.name ?? "", department: employee?.department ?? "",
-    status: employee?.status ?? "active", joinedOn: employee?.joinedOn ?? "", leftOn: employee?.leftOn ?? "" });
+    status: employee?.status ?? "active", joinedOn: employee?.joinedOn ?? "", leftOn: employee?.leftOn ?? "", site: employee?.site ?? "", payGroupId: employee?.payGroupId ?? "" });
+  const [groups, setGroups] = useState<PayGroup[]>([]);
+  useEffect(() => { api<{ payGroups: PayGroup[] }>("GET", "/settings/pay-groups").then((r) => setGroups(r.payGroups)).catch(() => {}); }, []);
   const [error, setError] = useState<unknown>(null);
   const [problems, setProblems] = useState<Record<string, string>>({});
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!f.code.trim()) { setProblems({ code: t("errors.required") }); return; }
-    const body = { code: f.code.trim(), name: f.name.trim(), department: f.department.trim() || null, status: f.status, joinedOn: f.joinedOn || null, leftOn: f.leftOn || null };
+    const body = { code: f.code.trim(), name: f.name.trim(), department: f.department.trim() || null, status: f.status, joinedOn: f.joinedOn || null, leftOn: f.leftOn || null,
+      site: f.site.trim() || null, ...(groups.length > 1 ? { payGroupId: f.payGroupId || null } : {}) };
     try {
       if (employee) await api("PATCH", `/employees/${employee.id}`, body); else await api("POST", "/employees", body);
       onSaved(t("employees.saved"));
@@ -112,7 +115,17 @@ function EditEmployee({ employee, onClose, onSaved }: { employee: EmployeeRow | 
       <form className="form" onSubmit={save} noValidate>
         <Field label={t("employees.code")} value={f.code} maxLength={40} onChange={(e) => setF({ ...f, code: e.target.value })} problem={problems.code} />
         <Field label={t("employees.name")} value={f.name} maxLength={120} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <Field label={t("employees.department")} value={f.department} maxLength={80} onChange={(e) => setF({ ...f, department: e.target.value })} />
+        <div className="row2">
+          <Field label={t("employees.department")} value={f.department} maxLength={80} onChange={(e) => setF({ ...f, department: e.target.value })} />
+          <Field label={t("employees.site")} hint={t("employees.siteHint")} value={f.site} maxLength={80} onChange={(e) => setF({ ...f, site: e.target.value })} />
+        </div>
+        {groups.length > 1 && (
+          <div className="field"><label htmlFor="emp-pg">{t("employees.payGroup")}</label>
+            <select id="emp-pg" value={groups.find((g) => g.id === f.payGroupId)?.isDefault ? "" : f.payGroupId} onChange={(e) => setF({ ...f, payGroupId: e.target.value })}>
+              <option value="">{t("employees.payGroupDefault", { name: groups.find((g) => g.isDefault)?.name ?? "" })}</option>
+              {groups.filter((g) => !g.isDefault).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select></div>
+        )}
         <div className="row2">
           <Field label={t("employees.joinedOn")} type="date" value={f.joinedOn} onChange={(e) => setF({ ...f, joinedOn: e.target.value })} />
           <Field label={t("employees.leftOn")} type="date" value={f.leftOn} onChange={(e) => setF({ ...f, leftOn: e.target.value, status: e.target.value ? "left" : f.status })} />

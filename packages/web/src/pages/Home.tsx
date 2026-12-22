@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { api, type Summary } from "../api";
+import { api, type DayStatus, type Summary } from "../api";
+
+interface TodayCounts { date: string; employees: number; counts: Record<DayStatus | "late", number>; problemsThisWeek: number; problemsFrom: string }
 import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { ErrorNotice } from "../components/ui";
@@ -11,8 +13,11 @@ export function Home() {
   const loc = LOCALE[lang];
   const { can } = useAuth();
   const [s, setS] = useState<Summary | null>(null);
+  const [day, setDay] = useState<TodayCounts | null>(null);
   const [error, setError] = useState<unknown>(null);
-  useEffect(() => { api<Summary>("GET", "/punches/summary").then(setS).catch(setError); }, []);
+  useEffect(() => {
+    api<Summary>("GET", "/punches/summary").then((x) => { setS(x); if (x.punches > 0) api<TodayCounts>("GET", "/timesheet/today").then(setDay).catch(() => {}); }).catch(setError);
+  }, []);
 
   if (error) return <section><ErrorNotice error={error} /></section>;
   if (!s) return <section><p className="muted" role="status">{t("app.loading")}</p></section>;
@@ -30,16 +35,28 @@ export function Home() {
   }
 
   const todo = [
+    day && day.problemsThisWeek > 0 && { to: `/attendance/check?from=${day.problemsFrom}`, text: t("home.todoProblems", { n: num(day.problemsThisWeek, loc) }) },
     s.openNumbers > 0 && { to: "/settings/employees/numbers", text: t("home.todoNumbers", { n: num(s.openNumbers, loc) }) },
     s.missingNames > 0 && { to: "/settings/employees/names", text: t("home.todoNames", { n: num(s.missingNames, loc) }) },
   ].filter(Boolean) as { to: string; text: string }[];
 
   return (
     <section>
-      <h1 className="lead">{s.lastImport ? (s.lastImport.added === 0 ? t("home.lastReadNothing", { when: instant(s.lastImport.at, loc) }) : t("home.lastRead", { when: instant(s.lastImport.at, loc), n: num(s.lastImport.added, loc) })) : t("home.punchesStored", { n: num(s.punches, loc) })}</h1>
+      <h1 className="lead">{day && day.employees > 0
+        ? (day.counts.waiting === day.employees ? t("home.todayWaiting") : t("home.todayLead", { present: num(day.counts.present + day.counts.half_day, loc), n: num(day.employees, loc) }))
+        : s.lastImport ? (s.lastImport.added === 0 ? t("home.lastReadNothing", { when: instant(s.lastImport.at, loc) }) : t("home.lastRead", { when: instant(s.lastImport.at, loc), n: num(s.lastImport.added, loc) })) : t("home.punchesStored", { n: num(s.punches, loc) })}</h1>
       <p className="lead-help">
-        {s.lastPunch && t("home.latestPunch", { when: wallClock(s.lastPunch, loc) })} {t("home.timesheetsNext")}
+        {s.lastImport && t("home.lastReadShort", { when: instant(s.lastImport.at, loc) })} {s.lastPunch && t("home.latestPunch", { when: wallClock(s.lastPunch, loc) })}
       </p>
+      {day && day.employees > 0 && (
+        <dl className="facts today section">
+          <div><dt>{t("home.present")}</dt><dd><Link to="/attendance/day?status=present">{num(day.counts.present + day.counts.half_day, loc)}</Link></dd></div>
+          <div><dt>{t("home.absent")}</dt><dd><Link to="/attendance/day?status=absent">{num(day.counts.absent, loc)}</Link></dd></div>
+          <div><dt>{t("home.late")}</dt><dd><Link to="/attendance/day?status=late">{num(day.counts.late, loc)}</Link></dd></div>
+          <div><dt>{t("home.onLeave")}</dt><dd>{num(day.counts.leave, loc)}</dd></div>
+          {day.counts.waiting > 0 && <div><dt>{t("home.waiting")}</dt><dd>{num(day.counts.waiting, loc)}</dd></div>}
+        </dl>
+      )}
       <div className="section">
         <h2>{todo.length ? t("home.toFix") : t("home.nothingToFix")}</h2>
         {todo.length > 0 && <ul className="todo">{todo.map((x) => <li key={x.to}><Link to={x.to}>{x.text}</Link></li>)}</ul>}
@@ -50,7 +67,7 @@ export function Home() {
         <div><dt>{t("home.punches")}</dt><dd>{num(s.punches, loc)}</dd></div>
       </dl>
       <div className="actions section">
-        <Link className="btn quiet" to="/attendance">{t("home.seePunches")}</Link>
+        <Link className="btn quiet" to="/attendance/day">{t("home.seeToday")}</Link>
         {can("punches.import") && <Link className="btn quiet" to="/machines/upload">{t("machines.upload")}</Link>}
       </div>
     </section>

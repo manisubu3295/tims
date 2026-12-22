@@ -17,7 +17,8 @@ import { Home, Later } from "./pages/Home";
 import { Settings } from "./pages/Settings";
 import { Machines } from "./pages/Machines";
 import { Upload } from "./pages/Upload";
-import { Punches } from "./pages/Punches";
+import { Attendance } from "./pages/Attendance";
+import { PrintReport, Reports } from "./pages/Reports";
 
 function App() {
   const { state, refresh } = useAuth();
@@ -36,11 +37,12 @@ function App() {
       if (state.me.mustChangePassword) return <ForcedPasswordChange />;
       return (
         <Routes>
+          {state.me.permissions.includes("reports.view") && <Route path="print/report" element={<PrintReport />} />}
           <Route element={<Shell />}>
             <Route index element={<Home />} />
-            <Route path="attendance" element={<Punches />} />
+            <Route path="attendance/*" element={<Attendance />} />
             {state.me.permissions.includes("salary.view") && <Route path="salary" element={<Later what="salary" />} />}
-            <Route path="reports" element={<Later what="reports" />} />
+            {state.me.permissions.includes("reports.view") && <Route path="reports" element={<Reports />} />}
             <Route path="machines" element={<Machines />} />
             {state.me.permissions.includes("punches.import") && <Route path="machines/upload" element={<Upload />} />}
             <Route path="settings/*" element={<Settings />} />

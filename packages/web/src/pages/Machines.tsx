@@ -4,7 +4,7 @@ import { api, type ImportRow, type MachineRow } from "../api";
 import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice } from "../components/ui";
-import { day, instant, num, wallClock } from "../format";
+import { day, instant, num, today, wallClock } from "../format";
 
 /** Machines: every machine with its last punch and count, so a silent one is easy to see; and the upload path. */
 export function Machines() {
@@ -53,7 +53,7 @@ export function Machines() {
       <div className="table-wrap">
         <table className="responsive">
           <thead><tr>
-            <th>{t("machines.machine")}</th><th>{t("machines.system")}</th><th>{t("machines.lastPunch")}</th><th>{t("machines.punches")}</th><th>{t("machines.status")}</th>
+            <th>{t("machines.machine")}</th><th>{t("machines.system")}</th><th>{t("machines.lastPunch")}</th><th>{t("machines.complete")}</th><th>{t("machines.punches")}</th><th>{t("machines.status")}</th>
             {can("machines.manage") && <th><span className="visually-hidden">{t("users.edit")}</span></th>}
           </tr></thead>
           <tbody>
@@ -62,8 +62,9 @@ export function Machines() {
                 <td>{m.name}<span className="sub">{m.serial ? t("machines.serial", { serial: m.serial }) : t("machines.noSerial")}{m.site ? ` · ${m.site}` : ""}</span></td>
                 <td data-label={t("machines.system")}>{m.sourceName}</td>
                 <td data-label={t("machines.lastPunch")}>{m.lastPunch ? wallClock(m.lastPunch, loc) : <span className="muted">{t("machines.never")}</span>}</td>
+                <td data-label={t("machines.complete")}>{m.completeUntil ? wallClock(m.completeUntil, loc) : <span className="muted">{t("machines.never")}</span>}</td>
                 <td data-label={t("machines.punches")}>{num(m.punches, loc)}</td>
-                <td data-label={t("machines.status")}>{m.status === "ignored" ? <span className="tag">{t("machines.ignored")}</span> : t("machines.included")}</td>
+                <td data-label={t("machines.status")}>{m.status === "ignored" ? <span className="tag">{t("machines.ignored")}</span> : t("machines.included")}<span className="sub">{t(`machines.pairing_${m.pairing}`)}</span></td>
                 {can("machines.manage") && <td><button className="btn quiet" onClick={() => { setMessage(null); setEditing(m); }} aria-label={`${t("users.edit")}: ${m.name}`}>{t("users.edit")}</button></td>}
               </tr>
             ))}
@@ -98,14 +99,22 @@ export function Machines() {
 }
 
 function EditMachine({ machine, onClose, onSaved }: { machine: MachineRow; onClose: () => void; onSaved: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [name, setName] = useState(machine.name);
   const [site, setSite] = useState(machine.site ?? "");
   const [ignored, setIgnored] = useState(machine.status === "ignored");
+  const [pairing, setPairing] = useState(machine.pairing);
   const [error, setError] = useState<unknown>(null);
+  const [until, setUntil] = useState(today());
+  const [reason, setReason] = useState("");
   async function save(e: FormEvent) {
     e.preventDefault();
-    try { await api("PATCH", `/machines/${machine.id}`, { name: name.trim(), site: site.trim() || null, status: ignored ? "ignored" : "included" }); onSaved(); }
+    try { await api("PATCH", `/machines/${machine.id}`, { name: name.trim(), site: site.trim() || null, status: ignored ? "ignored" : "included", pairing }); onSaved(); }
+    catch (err) { setError(err); }
+  }
+  async function complete() {
+    setError(null);
+    try { await api("POST", `/machines/${machine.id}/complete`, { until: `${until} 23:59:59`, reason: reason.trim() }); onSaved(); }
     catch (err) { setError(err); }
   }
   return (
@@ -118,8 +127,24 @@ function EditMachine({ machine, onClose, onSaved }: { machine: MachineRow; onClo
           <span>{t("machines.ignore")}</span>
           <span className="hint small muted">{t("machines.ignoreHelp")}</span>
         </label>
+        <fieldset className="radio-list">
+          <legend>{t("machines.pairing")}</legend>
+          {(["first_last", "alternate", "direction"] as const).map((x) => (
+            <label className="radio" key={x}><input type="radio" name="pairing" checked={pairing === x} onChange={() => setPairing(x)} />
+              <span>{t(`machines.pairing_${x}`)}</span><span className="hint">{t(`machines.pairingHint_${x}`)}</span></label>
+          ))}
+        </fieldset>
         <ErrorNotice error={error} />
         <div className="actions"><button className="btn" type="submit" disabled={!name.trim()}>{t("common.save")}</button><button className="btn quiet" type="button" onClick={onClose}>{t("common.cancel")}</button></div>
+        <details className="more">
+          <summary>{t("machines.completeTitle")}</summary>
+          <div className="form" style={{ marginTop: "var(--s3)" }}>
+            <p className="muted small">{t("machines.completeHelp", { when: machine.completeUntil ? wallClock(machine.completeUntil, LOCALE[lang]) : t("machines.never") })}</p>
+            <Field label={t("machines.completeDay")} type="date" value={until} max={today()} onChange={(e) => setUntil(e.target.value)} />
+            <Field label={t("day.reason")} hint={t("machines.completeReasonHint")} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+            <div className="actions"><button type="button" className="btn quiet" disabled={!reason.trim() || !until} onClick={complete}>{t("machines.completeSave")}</button></div>
+          </div>
+        </details>
       </form>
     </Dialog>
   );

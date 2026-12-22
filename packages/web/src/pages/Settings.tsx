@@ -6,6 +6,7 @@ import { LOCALE, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice, SecretBox } from "../components/ui";
 import { PasswordForm } from "./SignIn";
 import { Employees } from "./Employees";
+import { Checklist, LeaveSettings, RulesSettings, ShiftsSettings } from "./TimesheetSettings";
 
 type Role = "admin" | "hr" | "viewer";
 
@@ -18,6 +19,10 @@ export function Settings() {
       <h1 className="lead" style={{ marginBottom: "var(--s5)" }}>{t("settings.title")}</h1>
       <nav className="tabs" aria-label={t("settings.title")}>
         <NavLink to="/settings/employees">{t("settings.employees")}</NavLink>
+        <NavLink to="/settings/shifts">{t("settings.shifts")}</NavLink>
+        <NavLink to="/settings/rules">{t("settings.rules")}</NavLink>
+        <NavLink to="/settings/leave">{t("settings.leave")}</NavLink>
+        <NavLink to="/settings/checklist">{t("settings.checklist")}</NavLink>
         {can("users.manage") && <NavLink to="/settings/users">{t("settings.users")}</NavLink>}
         {can("audit.view") && <NavLink to="/settings/activity">{t("settings.auditLog")}</NavLink>}
         <NavLink to="/settings/account">{t("settings.myAccount")}</NavLink>
@@ -25,6 +30,10 @@ export function Settings() {
       <Routes>
         <Route index element={<Navigate to="employees" replace />} />
         <Route path="employees/*" element={<Employees />} />
+        <Route path="shifts" element={<ShiftsSettings />} />
+        <Route path="rules" element={<RulesSettings />} />
+        <Route path="leave" element={<LeaveSettings />} />
+        <Route path="checklist" element={<Checklist />} />
         {can("users.manage") && <Route path="users" element={<Users />} />}
         {can("audit.view") && <Route path="activity" element={<Activity />} />}
         <Route path="account" element={<Account />} />

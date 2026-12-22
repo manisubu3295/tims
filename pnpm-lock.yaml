@@ -142,6 +142,9 @@ importers:
       '@fontsource/hind-madurai':
         specifier: ^5.3.1
         version: 5.3.1
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       react:
         specifier: ^19.3.1
         version: 19.3.1

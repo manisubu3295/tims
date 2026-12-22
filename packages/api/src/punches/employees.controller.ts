@@ -20,6 +20,7 @@ const MISSING_NAME = "(btrim(e.name) = '' OR lower(btrim(e.name)) = lower(btrim(
 const EmployeeFields = z.object({
   code: Code.optional(), name: Name.optional(), status: z.enum(["active", "left"]).optional(),
   department: z.string().trim().max(80).nullable().optional(), joinedOn: Day.nullable().optional(), leftOn: Day.nullable().optional(),
+  site: z.string().trim().max(80).nullable().optional(), payGroupId: z.uuid().nullable().optional(),
 });
 
 function uniqueViolation(e: unknown): never {
@@ -43,7 +44,7 @@ export class EmployeesController {
     args.push(q.pageSize, (q.page - 1) * q.pageSize);
     const r = await this.pool.query(
       `SELECT e.id, e.code, e.name, e.status, e.department, to_char(e.joined_on, 'YYYY-MM-DD') "joinedOn", to_char(e.left_on, 'YYYY-MM-DD') "leftOn",
-              ${MISSING_NAME} "nameMissing", e.edited_at "editedAt",
+              e.site, e.pay_group_id "payGroupId", ${MISSING_NAME} "nameMissing", e.edited_at "editedAt",
               coalesce(en.numbers, '[]') numbers, to_char(st.last, 'YYYY-MM-DD HH24:MI:SS') "lastPunch", count(*) OVER () total
          FROM employee e
          LEFT JOIN LATERAL (SELECT json_agg(json_build_object('sourceId', s.id, 'source', s.name, 'enrolled', x.enrolled) ORDER BY s.no, x.enrolled) numbers
@@ -74,7 +75,7 @@ export class EmployeesController {
     const id = parse(Id, idRaw);
     const b = parse(EmployeeFields.refine((v) => Object.keys(v).length > 0, { message: "nothing to change" }), body);
     const sets: string[] = [], args: unknown[] = [id, DEFAULT_TENANT_ID];
-    const col = { code: "code", name: "name", status: "status", department: "department", joinedOn: "joined_on", leftOn: "left_on" } as const;
+    const col = { code: "code", name: "name", status: "status", department: "department", joinedOn: "joined_on", leftOn: "left_on", site: "site", payGroupId: "pay_group_id" } as const;
     for (const [k, c] of Object.entries(col)) {
       const v = b[k as keyof typeof b];
       if (v !== undefined) { args.push(v); sets.push(`${c} = $${args.length}`); }

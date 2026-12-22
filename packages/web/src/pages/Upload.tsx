@@ -342,6 +342,11 @@ function Check({ uploadId, sourceId, fileName, inspect, password, mapping, conta
     catch (e) { setError(e); setBusy(null); }
   }
 
+  // A file with no machine column may come from any machine: always ask, with the machine used last time chosen.
+  useEffect(() => {
+    const whole = preview?.machines.find((m) => m.key === "" && m.resolution.kind === "linked");
+    if (whole && !("" in choices) && whole.resolution.kind === "linked") setChoices((x) => ({ ...x, "": { machineId: whole.resolution.machineId! } }));
+  }, [preview]);
   const needed = preview?.machines.filter((m) => m.resolution.kind === "needed" || m.key in choices) ?? [];
   const p = preview;
   return (

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query } from "@nestjs/common";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { DEFAULT_TENANT_ID } from "@tims/domain";
+import { DEFAULT_TENANT_ID, PAIRINGS } from "@tims/domain";
 import { PG_POOL } from "../tokens";
 import { AppError, parse } from "../errors";
 import { CurrentUser, Needs } from "../auth/guard";
@@ -70,7 +70,8 @@ export class MachinesController {
   @Get() @Needs("machines.view")
   async list() {
     const r = await this.pool.query(
-      `SELECT m.id, m.name, m.serial, m.site, m.status, m.source_id "sourceId", s.name "sourceName", m.created_at "createdAt",
+      `SELECT m.id, m.name, m.serial, m.site, m.status, m.pairing, to_char(m.complete_until, 'YYYY-MM-DD HH24:MI:SS') "completeUntil",
+              m.source_id "sourceId", s.name "sourceName", m.created_at "createdAt",
               coalesce(st.punches, 0)::int punches, to_char(st.last, 'YYYY-MM-DD HH24:MI:SS') "lastPunch",
               (SELECT array_agg(l.vendor_key ORDER BY l.vendor_key) FROM machine_link l WHERE l.machine_id = m.id) "vendorKeys"
          FROM machine m JOIN source s ON s.id = m.source_id
@@ -81,16 +82,46 @@ export class MachinesController {
 
   @Patch(":id") @Needs("machines.manage")
   async update(@CurrentUser() me: SessionUser, @Param("id") id: string, @Body() body: unknown) {
-    const b = parse(z.object({ name: Name.optional(), site: z.string().trim().max(80).nullable().optional(), status: z.enum(["included", "ignored"]).optional() })
-      .refine((v) => Object.keys(v).length > 0), body);
+    const b = parse(z.object({ name: Name.optional(), site: z.string().trim().max(80).nullable().optional(), status: z.enum(["included", "ignored"]).optional(),
+      pairing: z.enum(PAIRINGS).optional() }).refine((v) => Object.keys(v).length > 0), body);
+    // First-and-last pairing cannot see breaks: refuse it while any shift measures breaks from punches.
+    if (b.pairing === "first_last" || b.status === "included") {
+      const cur = await this.pool.query("SELECT pairing FROM machine WHERE id = $1 AND tenant_id = $2", [parse(Id, id), DEFAULT_TENANT_ID]);
+      const pairing = b.pairing ?? cur.rows[0]?.pairing;
+      if (pairing === "first_last" && await measuredBreakShifts(this.pool)) throw new AppError("measured_break_needs_alternate", 409);
+    }
     const r = await this.pool.query(
-      `UPDATE machine SET name = coalesce($3, name), site = CASE WHEN $4::boolean THEN $5 ELSE site END, status = coalesce($6, status)
-        WHERE id = $1 AND tenant_id = $2 RETURNING id, name, serial, site, status`,
-      [parse(Id, id), DEFAULT_TENANT_ID, b.name ?? null, b.site !== undefined, b.site || null, b.status ?? null]);
+      `UPDATE machine SET name = coalesce($3, name), site = CASE WHEN $4::boolean THEN $5 ELSE site END, status = coalesce($6, status),
+              pairing = coalesce($7, pairing)
+        WHERE id = $1 AND tenant_id = $2 RETURNING id, name, serial, site, status, pairing`,
+      [parse(Id, id), DEFAULT_TENANT_ID, b.name ?? null, b.site !== undefined, b.site || null, b.status ?? null, b.pairing ?? null]);
     if (!r.rowCount) throw new AppError("not_found", 404);
     await auditSql(this.pool, "machine.updated", me, { type: "machine", id }, { fields: Object.keys(b) });
     return { machine: r.rows[0] };
   }
+
+  /**
+   * "This machine's data is complete up to ...": the Admin states it when a quiet machine really had no punches
+   * (a closed site, a holiday), so its days stop waiting. Never moves backwards past punches already stored.
+   */
+  @Post(":id/complete") @Needs("machines.manage") @HttpCode(200)
+  async complete(@CurrentUser() me: SessionUser, @Param("id") id: string, @Body() body: unknown) {
+    const b = parse(z.object({ until: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/), reason: z.string().trim().min(1).max(300) }), body);
+    const r = await this.pool.query(
+      `UPDATE machine m SET complete_until = greatest($3::timestamp, (SELECT max(punch_at) FROM raw_punch WHERE machine_id = m.id))
+        WHERE id = $1 AND tenant_id = $2 RETURNING to_char(complete_until, 'YYYY-MM-DD HH24:MI:SS') "completeUntil"`,
+      [parse(Id, id), DEFAULT_TENANT_ID, b.until]);
+    if (!r.rowCount) throw new AppError("not_found", 404);
+    await auditSql(this.pool, "machine.complete_set", me, { type: "machine", id }, { until: b.until, reason: b.reason });
+    return r.rows[0];
+  }
+}
+
+/** Is any active shift measuring a break from punches? */
+export async function measuredBreakShifts(db: Pool): Promise<boolean> {
+  const r = await db.query(
+    `SELECT 1 FROM shift_break b JOIN shift s ON s.id = b.shift_id WHERE s.tenant_id = $1 AND s.active AND b.mode = 'measured' LIMIT 1`, [DEFAULT_TENANT_ID]);
+  return !!r.rowCount;
 }
 
 @Controller("imports")

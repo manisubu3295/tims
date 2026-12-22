@@ -234,3 +234,123 @@ ul.todo { list-style: none; padding: 0; margin: var(--s2) 0 0; display: flex; fl
   .sidebar, .topbar, .actions, .no-print { display: none !important; }
   .solo { padding: 0; }
 }
+
+/* ---- Phase 3: attendance, register, day panel, settings, reports ---- */
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+th.num { text-align: right; }
+.small-h { font-size: var(--fs-small); font-weight: 600; color: var(--muted); margin-bottom: var(--s2); }
+.label-like { font-weight: 500; }
+
+/* filter chips: a count beside each, the chosen one in ink */
+.chips { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s5); }
+.chip { display: inline-flex; align-items: baseline; gap: var(--s2); min-height: 36px; padding: 0 var(--s3); border: var(--hair); border-radius: 999px; background: none; cursor: pointer; color: var(--muted); font-weight: 500; }
+.chip:hover { color: var(--ink); border-color: var(--muted); }
+.chip[aria-pressed="true"] { color: #fff; background: var(--ink); border-color: var(--ink); }
+.chip .n { font-variant-numeric: tabular-nums; font-size: var(--fs-small); opacity: 0.8; }
+
+.day-table tr.clickable { cursor: pointer; }
+.day-table tr.clickable:hover td { background: var(--surface); }
+.day-table .row-open { font-weight: 500; text-decoration: none; text-align: left; }
+.day-table .row-open:hover { text-decoration: underline; }
+.status .sub { max-width: 34ch; }
+.status.bad { color: var(--danger); font-weight: 500; }
+.status.wait { color: var(--warning); }
+.status.bad .sub, .status.wait .sub { color: var(--muted); font-weight: 400; }
+
+/* ---- the register: one row per person, one mark per day ---- */
+.register-wrap { overflow-x: auto; border-top: var(--hair); }
+table.register { border-collapse: separate; border-spacing: 0; width: auto; min-width: 100%; }
+.register th, .register td { padding: 0; border-bottom: var(--hair); vertical-align: middle; text-align: center; }
+.register thead th { font-size: 0.75rem; color: var(--muted); font-weight: 500; padding: var(--s2) 0; line-height: 1.2; }
+.register thead th .dow { display: block; font-size: 0.6875rem; text-transform: none; }
+.register th.who { position: sticky; left: 0; z-index: 1; background: var(--bg); text-align: left; padding: var(--s2) var(--s4) var(--s2) 0; min-width: 160px; max-width: 220px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.register thead th.who { color: var(--muted); }
+.register th.who .sub { display: block; font-size: 0.75rem; color: var(--muted); font-weight: 400; }
+.register th.d[data-sunday] { background: var(--surface); }
+.register td.d { padding: 3px 1px; }
+.register td.tot, .register th.tot { padding: 0 var(--s3); text-align: right; font-variant-numeric: tabular-nums; border-left: var(--hair); white-space: nowrap; }
+.register tbody td.tot { font-weight: 500; }
+.mark {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0;
+  border: 1px solid transparent; border-radius: 4px; background: none; cursor: pointer; font-size: 0.8125rem; font-weight: 500; line-height: 1;
+  color: var(--ink); font-variant-numeric: tabular-nums; transition: border-color var(--t), background var(--t);
+}
+.register.week .mark { width: 64px; height: 44px; gap: 3px; }
+.mark .h { font-size: 0.6875rem; color: var(--muted); font-weight: 400; }
+button.mark:hover { border-color: var(--muted); }
+button.mark:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.m-absent { background: var(--surface); }
+.m-weekly_off, .m-holiday, .m-not_employed { color: var(--muted); font-weight: 400; }
+.m-exception { color: var(--danger); border-color: #E9B5AF; font-weight: 600; }
+.m-waiting { color: var(--warning); border-style: dashed; border-color: #E7D3A8; }
+.m-leave { color: var(--ink); font-weight: 400; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: var(--s4) 0 0; font-size: var(--fs-small); color: var(--muted); }
+.legend div { display: flex; align-items: center; gap: var(--s2); }
+.legend dt.mark { cursor: default; width: 28px; height: 24px; }
+.legend dd { margin: 0; }
+
+/* ---- to check, approval steps ---- */
+ul.check-list { list-style: none; padding: 0; margin: 0; border-top: var(--hair); }
+.check-list li { display: flex; justify-content: space-between; align-items: center; gap: var(--s4); padding: var(--s3) 0; border-bottom: var(--hair); }
+.check-list .sub { display: block; font-size: var(--fs-small); color: var(--muted); }
+.check-list .why { display: block; margin-top: 2px; }
+ol.steps-list { list-style: none; padding: 0; margin-top: var(--s6); display: flex; flex-direction: column; border-top: var(--hair); max-width: 720px; }
+.steps-list li { position: relative; display: flex; flex-direction: column; gap: var(--s1); padding: var(--s4) 0 var(--s4) var(--s6); border-bottom: var(--hair); }
+.steps-list li::before { content: ""; position: absolute; left: 4px; top: calc(var(--s4) + 7px); width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--danger); }
+.steps-list li[data-ok]::before { border-color: var(--success); background: var(--success); }
+.steps-list li .actions { margin-top: var(--s2); }
+
+/* ---- the day panel ---- */
+.day-say { font-size: var(--fs-title); line-height: 1.45; }
+.facts.compact { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--s3) var(--s4); }
+.facts.compact dd { font-size: var(--fs-body); }
+.facts.compact dd .sub { display: block; font-size: var(--fs-small); color: var(--muted); font-weight: 400; }
+ul.punch-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.punch-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s3); }
+.punch-list .t { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 3.5em; }
+.punch-list li[data-ignored] .t { text-decoration: line-through; color: var(--muted); }
+ul.history { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; border-top: var(--hair); }
+.history li { padding: var(--s3) 0; border-bottom: var(--hair); display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.history li[data-revoked] > span:first-child { text-decoration: line-through; color: var(--muted); }
+.history .sub { font-size: var(--fs-small); color: var(--muted); }
+.inline-form { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; width: 100%; margin-top: var(--s1); }
+.inline-form .cell-input { flex: 1 1 200px; min-width: 0; }
+.inline-form .notice { flex-basis: 100%; }
+.btn.link.small { font-size: var(--fs-small); }
+dialog:has(.day-say) { width: min(640px, calc(100vw - 32px)); }
+
+/* ---- settings ---- */
+.form.wide-form { max-width: 640px; }
+.break-card { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s4); border: var(--hair); border-radius: var(--radius); }
+.day-checks { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); }
+ul.checklist { list-style: none; padding: 0; margin: 0; border-top: var(--hair); max-width: 760px; }
+.checklist li { display: flex; justify-content: space-between; align-items: center; gap: var(--s4); padding: var(--s4) 0 var(--s4) var(--s6); border-bottom: var(--hair); position: relative; }
+.checklist li::before { content: ""; position: absolute; left: 4px; top: calc(var(--s4) + 8px); width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--muted); }
+.checklist li[data-ok]::before { border-color: var(--success); background: var(--success); }
+.checklist .sub { display: block; font-size: var(--fs-small); color: var(--muted); }
+.sticky-bar .field { flex: 1; max-width: 280px; }
+
+/* ---- reports ---- */
+.report-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--s3); margin-top: var(--s6); }
+.report-pick .radio { align-content: start; }
+.report-table td, .report-table th { font-size: var(--fs-small); white-space: nowrap; padding-right: var(--s4); }
+.report-foot { margin-top: var(--s3); max-width: 90ch; }
+
+@media (max-width: 640px) {
+  .check-list li, .checklist li { flex-direction: column; align-items: flex-start; }
+  .register th.who { min-width: 120px; max-width: 140px; }
+}
+
+/* the print page: A4, no menu, the whole table */
+.print-page { padding: 0; color: #000; }
+.print-page header { margin-bottom: 6mm; }
+.print-page header h1 { font-size: 14pt; }
+.print-page header p { font-size: 9pt; color: #333; }
+.print-page .table-wrap { overflow: visible; border-top: 1px solid #999; }
+.print-page table { font-size: 8.5pt; }
+.print-page.wide table { font-size: 7pt; }
+.print-page th, .print-page td { padding: 1.2mm 2mm 1.2mm 0; border-bottom: 0.5pt solid #bbb; color: #000; }
+.print-page thead { display: table-header-group; }
+.print-page tr { break-inside: avoid; }
+.print-page footer { margin-top: 4mm; font-size: 8pt; color: #444; }
+@media screen { .print-page { max-width: 1100px; margin: 0 auto; padding: var(--s6) var(--s5); } }

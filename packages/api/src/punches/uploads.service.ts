@@ -16,6 +16,7 @@ import { AppError, parse } from "../errors";
 import { auditSql } from "../audit.service";
 import type { SessionUser } from "../auth/session";
 import { applyMatches, loadPeople, planMatches, type PersonRow } from "./relink";
+import { TimesheetService } from "../timesheet/timesheet.service";
 
 type Q = Pick<PoolClient, "query">;
 
@@ -95,7 +96,8 @@ export class UploadsService {
   private cache = new ParseCache();
   /** layout signature seen at inspect, per upload and sheet/table, for remembering the column match */
   private signatures = new Map<string, string>();
-  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(UPLOAD_DIR) private readonly dir: string) {
+  constructor(@Inject(PG_POOL) private readonly pool: Pool, @Inject(UPLOAD_DIR) private readonly dir: string,
+              @Inject(TimesheetService) private readonly timesheet: TimesheetService) {
     mkdirSync(dir, { recursive: true });
   }
 
@@ -232,7 +234,8 @@ export class UploadsService {
       let res: MachineRes | null = null;
       if (m.serial) res = await existing("serial", "upper(m.serial) = upper($2)", m.serial)
         ?? { kind: "new", name: m.name || `Machine ${m.serial}`, serial: m.serial, ignored: ignoreChoice };
-      if (!res) {
+      // The user's choice beats a remembered link: files without a machine column may come from a different machine each time.
+      if (!res && !choice) {
         const link = await q.query<{ machine_id: string }>("SELECT machine_id FROM machine_link WHERE source_id = $1 AND vendor_key = $2", [source.id, m.key]);
         if (link.rows[0]) res = await existing("linked", "m.id = $2", link.rows[0].machine_id);
       }
@@ -437,6 +440,13 @@ export class UploadsService {
       const enrolments = Object.fromEntries(states.rows.map((r) => [r.state, Number(r.n)]));
 
       const resigned = this.resigned(p).length;
+
+      // machines' data now known complete up to their newest punch; punches for locked periods become adjustments
+      await this.timesheet.advanceComplete(client, importId);
+      const span = (await client.query(
+        `SELECT to_char(min(punch_at), 'YYYY-MM-DD HH24:MI:SS') a, to_char(max(punch_at), 'YYYY-MM-DD HH24:MI:SS') b FROM raw_punch WHERE import_id = $1`,
+        [importId])).rows[0];
+      const adjustments = span.a ? await this.timesheet.adjustLocked(client, span.a, span.b) : 0;
       await client.query(
         `UPDATE import_batch SET rows_read = $2, rows_rejected = $3, punches_in_range = $4, punches_new = $5, punches_existing = $6,
            punches_ignored = $7, employees_created = $8, rejected_sample = $9, first_punch = $10, last_punch = $11, finished_at = now() WHERE id = $1`,
@@ -452,13 +462,13 @@ export class UploadsService {
       }
       await auditSql(client, "import.completed", me, { type: "import", id: importId }, {
         format: p.parsed.format, profile: p.parsed.profile, inRange: p.punches.length, added, existing: p.punches.length - added,
-        rejected: p.parsed.rejectedCount, employeesCreated: created, ms: Date.now() - t0,
+        rejected: p.parsed.rejectedCount, employeesCreated: created, adjustments, ms: Date.now() - t0,
       });
       await client.query("COMMIT");
       result = {
         importId, counts: { inRange: p.punches.length, added, alreadyStored: p.punches.length - added, ignored: p.counts.ignored,
           outside: p.counts.outside, duplicates: p.counts.duplicates, rejected: p.parsed.rejectedCount },
-        employeesCreated: created, matching, enrolments, resignedPunching: resigned, first, last, seconds: (Date.now() - t0) / 1000,
+        employeesCreated: created, matching, enrolments, resignedPunching: resigned, first, last, adjustments, seconds: (Date.now() - t0) / 1000,
       };
     } catch (e) {
       await client.query("ROLLBACK").catch(() => {});

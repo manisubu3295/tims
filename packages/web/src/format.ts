@@ -25,3 +25,32 @@ export function instant(s: string | null | undefined, locale: string): string {
 export function num(n: number, locale: string): string { return n.toLocaleString(locale); }
 
 export function today(): string { return new Date().toLocaleDateString("sv-SE"); }
+
+/** Minutes as "8:05" for tables (hours:minutes, as attendance registers write it). */
+export function hhmm(min: number | null | undefined): string {
+  if (!min) return "0:00";
+  const sign = min < 0 ? "-" : "", m = Math.abs(min);
+  return `${sign}${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** The time of a punch, "08:55"; with the day when it falls on another calendar day than `onDay`. */
+export function clock(s: string | null | undefined, locale: string, onDay?: string): string {
+  if (!s) return "";
+  const t = s.slice(11, 16);
+  return onDay && s.slice(0, 10) !== onDay ? `${t} (${wallClock(s.slice(0, 10), locale).replace(/,? \d{4}$/, "")})` : t;
+}
+
+/** "Mon, 2 Nov" */
+export function weekday(d: string, locale: string, long = false): string {
+  const x = new Date(`${d}T00:00:00Z`);
+  return x.toLocaleDateString(locale, { timeZone: "UTC", weekday: long ? "long" : "short", day: "numeric", month: "short" });
+}
+
+export function addDays(d: string, n: number): string {
+  const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10);
+}
+/** Monday of the week holding `d`. */
+export function monday(d: string): string { const dow = new Date(`${d}T00:00:00Z`).getUTCDay(); return addDays(d, -((dow + 6) % 7)); }
+export function monthStart(d: string): string { return `${d.slice(0, 7)}-01`; }
+export function monthEnd(d: string): string { const x = new Date(`${d.slice(0, 7)}-01T00:00:00Z`); x.setUTCMonth(x.getUTCMonth() + 1); x.setUTCDate(0); return x.toISOString().slice(0, 10); }
+export function monthName(d: string, locale: string): string { return new Date(`${d.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString(locale, { timeZone: "UTC", month: "long", year: "numeric" }); }

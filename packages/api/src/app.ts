@@ -22,6 +22,10 @@ import { UploadsController } from "./punches/uploads.controller";
 import { ImportsController, MachinesController, SourcesController } from "./punches/machines.controller";
 import { EmployeesController, EnrolmentsController, PunchesController } from "./punches/employees.controller";
 import { tmpdir } from "node:os";
+import { TimesheetService } from "./timesheet/timesheet.service";
+import { CorrectionsController, LeaveController, PeriodsController, TimesheetController } from "./timesheet/timesheet.controller";
+import { TimesheetSettingsController } from "./timesheet/settings.controller";
+import { ReportsController } from "./timesheet/reports.controller";
 
 export const API_PREFIX = "api/v1";
 const VERSION: string = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8")).version;
@@ -44,9 +48,10 @@ class AppModule {
       module: AppModule,
       imports: [DbModule.forPool(pool)],
       controllers: [HealthController, AuthController, SetupController, UsersController, AuditController,
-        UploadsController, SourcesController, MachinesController, ImportsController, EmployeesController, EnrolmentsController, PunchesController],
+        UploadsController, SourcesController, MachinesController, ImportsController, EmployeesController, EnrolmentsController, PunchesController,
+        TimesheetController, CorrectionsController, LeaveController, PeriodsController, TimesheetSettingsController, ReportsController],
       providers: [
-        AuditService, SessionService, UploadsService,
+        AuditService, SessionService, UploadsService, TimesheetService,
         { provide: UPLOAD_DIR, useValue: uploadDir },
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: ErrorFilter },

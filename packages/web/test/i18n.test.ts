@@ -20,7 +20,8 @@ describe("language files", () => {
     for (const k of keys(en)) expect(vars(get(ta, k)), k).toEqual(vars(get(en, k)));
   });
   it("no Tamil string is left in English", () => {
-    const same = keys(en).filter((k) => get(en, k) === get(ta, k) && !/^\{?\w*\}?$/.test(get(en, k)));
+    // a string may match only when it has no words once placeholders are removed (symbols such as ½, or "{name}, {when}")
+    const same = keys(en).filter((k) => get(en, k) === get(ta, k) && /\p{L}/u.test(get(en, k).replace(/\{\w+\}/g, "")));
     expect(same).toEqual([]);
   });
   it("every t('...') key used in the code exists", () => {

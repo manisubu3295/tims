@@ -97,7 +97,7 @@ export interface InspectResponse { upload: { id: string; fileName?: string; size
 export interface SourceRow { id: string; name: string; no: number; machines: number; unlinked: number; lastImport: string | null }
 export interface MachineRow {
   id: string; name: string; serial: string | null; site: string | null; status: "included" | "ignored"; sourceId: string; sourceName: string;
-  punches: number; lastPunch: string | null; vendorKeys: string[] | null;
+  punches: number; lastPunch: string | null; vendorKeys: string[] | null; pairing: "first_last" | "alternate" | "direction"; completeUntil: string | null;
 }
 export type MachineChoice = { machineId: string } | { newName: string } | { ignore: true };
 export interface Preview {
@@ -126,7 +126,7 @@ export interface ImportRow {
 }
 export interface EmployeeRow {
   id: string; code: string; name: string; status: "active" | "left"; department: string | null; joinedOn: string | null; leftOn: string | null;
-  nameMissing: boolean; numbers: { sourceId: string; source: string; enrolled: string }[]; lastPunch: string | null;
+  nameMissing: boolean; numbers: { sourceId: string; source: string; enrolled: string }[]; lastPunch: string | null; site: string | null; payGroupId: string | null;
 }
 export interface EnrolmentRow {
   sourceId: string; sourceName: string; enrolled: string; state: "suggested" | "unmatched" | "ambiguous";
@@ -138,3 +138,62 @@ export interface Summary {
   punches: number; machines: number; employees: number; openNumbers: number; missingNames: number; lastPunch: string | null;
   lastImport: { at: string; added: number; source: string; fileName: string | null; lastPunch: string | null } | null;
 }
+
+/* ---------- Phase 3: timesheets ---------- */
+
+export type DayStatus = "present" | "half_day" | "absent" | "exception" | "waiting" | "weekly_off" | "holiday" | "leave" | "not_employed";
+export interface DayException { code: string; detail?: Record<string, unknown> }
+export interface Day {
+  date: string; status: DayStatus; dayValue: number; leaveValue: number; leavePaid: boolean | null; shiftIds: string[];
+  firstIn: string | null; lastOut: string | null; punches: string[]; repeatsIgnored: number; workedMinutes: number; breakMinutes: number;
+  payableMinutes: number; lateMinutes: number; earlyMinutes: number; otMinutes: number; otKind: "normal" | "off" | "holiday" | null;
+  otApprovedMinutes: number | null; holiday: string | null; weeklyOff: boolean; exceptions: DayException[]; overridden: boolean; locked: boolean;
+}
+export interface Week { from: string; to: string; payableMinutes: number; otMinutes: number }
+export interface Totals {
+  paidDays: number; presentDays: number; absentDays: number; leaveDays: number; payableMinutes: number; otMinutes: number; otApprovedMinutes: number;
+  lateMinutes: number; earlyMinutes: number; lateDays: number; exceptions: number; waiting: number; weeklyOffs: number; holidays: number;
+}
+export interface Who { id: string; code: string; name: string; department: string | null; site: string | null; payGroupId: string }
+export interface TimesheetRow { employee: Who; days: Day[]; weeks: Week[]; totals: Totals }
+export interface TimesheetPage { from: string; to: string; total: number; page: number; pageSize: number; counts: Record<string, number>; employees: TimesheetRow[] }
+export interface Correction {
+  id: string; day: string; kind: "add_punch" | "ignore_punch" | "set_status" | "set_shift" | "approve_ot" | "accept";
+  punchAt: string | null; direction: "in" | "out" | null; rawPunchId: string | null; status: string | null; shiftId: string | null;
+  otMinutes: number | null; reason: string; byName: string; createdAt: string; revokedAt: string | null; revokedByName: string | null;
+}
+export interface Adjustment { id: string; originalDay: string; delta: Record<string, number | string>; createdAt: string; carriedFrom: string | null; carriedTo: string | null }
+export interface EmployeeTimesheet {
+  employee: Who | null; days: Day[]; weeks: Week[]; totals: Totals | null;
+  punches: { id: string; at: string; machine: string; direction: string | null; ignored: boolean }[];
+  corrections: Correction[]; adjustments: Adjustment[]; leave: { id: string; day: string; type: string; paid: boolean; half: boolean; reason: string | null }[];
+}
+export interface ExceptionItem { employee: Who; date: string; status: DayStatus; exceptions: DayException[]; punches: string[]; blocking: boolean }
+export interface LowPunch { machineId: string; machine: string; day: string; punches: number; usual: number }
+
+export interface BreakRule {
+  id?: string; name: string; kind: "fixed" | "allowance"; start?: string | null; end?: string | null; minutes?: number | null; paid: boolean;
+  mode: "measured" | "auto"; afterMinutes?: number | null; graceMinutes: number; extra: "ignore" | "deduct" | "exception";
+}
+export interface Shift {
+  id: string; name: string; start: string; end: string; crossesMidnight: boolean; graceLateMinutes: number; graceEarlyMinutes: number;
+  fullDayMinutes: number; halfDayMinutes: number; earlyWindowMinutes: number; lateWindowMinutes: number; breaks: BreakRule[]; active: boolean;
+}
+export interface Assignment {
+  id: string; scope: "company" | "site" | "department" | "employee"; scopeValue: string; kind: "fixed" | "double" | "rotation" | "auto";
+  shiftIds: string[]; rotationStart: string | null; effectiveFrom: string; effectiveTo: string | null; employeeLabel: string | null;
+}
+export interface Rules {
+  repeatGapMinutes: number; dayChangeTime: string; missingPunch: "exception" | "half_day" | "absent"; weekStart: number; weeklyOffDays: number[];
+  offDayWork: "overtime" | "extra_day"; holidayWork: "overtime" | "extra_day"; longDayMinutes: number; noShiftFullDayMinutes: number; noShiftHalfDayMinutes: number;
+  overtime: { minMinutes: number; roundingMinutes: number; basis: "daily" | "weekly"; weeklyThresholdMinutes: number; requireApproval: boolean };
+}
+export interface LeaveType { id: string; name: string; paid: boolean; halfAllowed: boolean; yearlyDays: number | null; active: boolean }
+export interface Holiday { id: string; day: string; name: string; site: string | null }
+export interface PayGroup { id: string; name: string; frequency: "weekly" | "monthly"; weekStart: number; monthStart: number; isDefault: boolean }
+export interface PeriodRow { from: string; to: string; lock: { id: string; lockedAt: string; byName: string; overrideReason: string | null } | null }
+export interface PeriodCheck {
+  from: string; to: string; employees: number; exceptions: number; waitingDays: number; otToApprove: number; locked: boolean; lockId: string | null;
+  waitingMachines: { id: string; name: string; completeUntil: string | null }[];
+}
+export interface ChecklistItem { item: string; confirmed: boolean; updatedAt?: string; byName?: string | null }

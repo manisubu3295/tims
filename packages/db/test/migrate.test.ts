@@ -22,7 +22,12 @@ describe.skipIf(!hasDevDb)("migrations (needs dev db: pnpm dev:db)", () => {
     const t = await pool.query("SELECT id FROM tenant");
     expect(t.rows).toEqual([{ id: "00000000-0000-0000-0000-000000000001" }]);
     const s = await pool.query("SELECT key FROM app_setting ORDER BY key");
-    expect(s.rows.map((r) => r.key)).toEqual(["network.lanAccess", "retention.years"]);
+    expect(s.rows.map((r) => r.key)).toEqual([
+      "checklist.breaks", "checklist.machines", "checklist.night_work", "checklist.overtime", "checklist.pay_day", "checklist.shifts", "checklist.week_start",
+      "network.lanAccess", "retention.years"]);
+    // salary cannot be approved until the Admin confirms each of these (phase 4)
+    expect((await pool.query("SELECT count(*)::int n FROM app_setting WHERE key LIKE 'checklist.%' AND confirmed")).rows[0].n).toBe(0);
+    expect((await pool.query("SELECT name, frequency, week_start FROM pay_group WHERE is_default")).rows).toEqual([{ name: "All staff", frequency: "weekly", week_start: 1 }]);
   });
 
   it("refuses a migration file that changed after being applied", async () => {
