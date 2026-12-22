@@ -1,4 +1,4 @@
-import type { Container, ParsedPerson, ParseResult, Profile, Tabular, VendorDay } from "./types";
+import type { Container, ParsedPerson, ParseResult, Profile, TableMark, Tabular, VendorDay } from "./types";
 import { ConnectorError } from "./types";
 import { Collector, normaliseEnrolled } from "./mapping";
 import { dateToDay, dateToWallClock, isRealDate, YEAR_MIN, currentMaxYear } from "./wallclock";
@@ -117,24 +117,29 @@ export function readEssl(r: MDBReaderT, maxYear = currentMaxYear()): ParseResult
   }
   tablesRead.push(emp.name);
 
+  const marks: Record<string, TableMark> = {};
   const logTables = r.getTableNames().filter((n) => ESSL_LOG_TABLE.test(n) || n.toLowerCase() === "devicelogs");
   for (const name of logTables) {
     const t = r.getTable(name);
+    const mark = marks[name] = { rows: t.rowCount, max: 0 };
     if (!t.rowCount) continue;
+    const cId = col(t, "DeviceLogId", false);
     const cDev = col(t, "DeviceId")!, cUser = col(t, "UserId")!, cDate = col(t, "LogDate")!, cDir = col(t, "Direction", false);
     let row = 0;
-    for (const p of t.getData({ columns: [cDev, cUser, cDate, cDir].filter((x): x is string => !!x) })) {
+    for (const p of t.getData({ columns: [cId, cDev, cUser, cDate, cDir].filter((x): x is string => !!x) })) {
       row++; c.rowsRead++;
+      const id = cId ? Number(p[cId]) || 0 : 0;
+      if (id > mark.max) mark.max = id;
       const enrolled = normaliseEnrolled(String(p[cUser] ?? ""));
       if (!enrolled) { c.reject(row, "enrolled_missing"); continue; }
       const at = wall(p[cDate], c, row, maxYear);
       if (!at) continue;
-      c.punch({ machineKey: String(p[cDev] ?? ""), enrolled, at, direction: cDir ? str(p[cDir]) : null });
+      c.punch({ machineKey: String(p[cDev] ?? ""), enrolled, at, direction: cDir ? str(p[cDir]) : null, ...(id ? { ref: { table: name, id } } : {}) });
     }
     tablesRead.push(name);
   }
   const vendorDays = readVendorDays(r, people, tablesRead);
-  return { ...c.result("access", "essl", people, tablesRead), vendorDays };
+  return { ...c.result("access", "essl", people, tablesRead), vendorDays, marks };
 }
 
 /** eSSL writes these times as text; 1900-01-01 means "none". Anything that is not a plain date and time counts as none. */
@@ -201,7 +206,7 @@ export function readZk(r: MDBReaderT, maxYear = currentMaxYear()): ParseResult {
     c.punch({ machineKey: machineByNumber.get(sensor) ?? sensor, enrolled, at, direction: cType ? str(p[cType]) : null });
   }
   tablesRead.push(ci.name);
-  return c.result("access", "zkteco", people, tablesRead);
+  return { ...c.result("access", "zkteco", people, tablesRead), marks: { [ci.name]: { rows: ci.rowCount, max: 0 } } };
 }
 
 function cell(v: unknown): string {

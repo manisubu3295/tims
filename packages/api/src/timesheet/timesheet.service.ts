@@ -1,7 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { Pool, PoolClient } from "pg";
+import { z } from "zod";
 import {
-  DEFAULT_TENANT_ID, addDays, calculate, periodFor,
+  DEFAULT_TENANT_ID, RANGE_PRESETS, addDays, calculate, isDay, periodFor, presetRange, type DayRange,
   type DayResult, type EmployeeInput, type EmployeeResult, type PayGroupRow, type PunchIn, type WeekResult,
 } from "@tims/domain";
 import { PG_POOL } from "../tokens";
@@ -24,9 +25,23 @@ interface LockRow { id: string; payGroupId: string; from: string; to: string; lo
 /** What a lock saves per employee: the input without raw punches (they are re-read), and HR's punch corrections. */
 interface SavedInput { input: Omit<EmployeeInput, "punches">; added: PunchIn[]; ignored: string[] }
 
+export const RangeChoice = z.object({ preset: z.enum(RANGE_PRESETS), from: z.string().optional(), to: z.string().optional() });
+
 @Injectable()
 export class TimesheetService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+
+  /** The days behind a date choice; null means everything. */
+  async chosenRange(r: z.infer<typeof RangeChoice>): Promise<DayRange | null> {
+    const today = new Date().toLocaleDateString("sv-SE");                                // the PC's own date
+    if (r.preset === "pay_period") {
+      const groups = await this.payGroups();
+      return periodFor(groups.find((g) => g.isDefault) ?? groups[0]!, today);
+    }
+    if (r.preset !== "custom") return presetRange(r.preset, today);
+    if (!isDay(r.from) || !isDay(r.to) || r.from > r.to) throw new AppError("validation_failed", 400, [{ field: "range", problem: "invalid_range" }]);
+    return { from: r.from, to: r.to };
+  }
 
   async payGroups(db: Db = this.pool): Promise<PayGroup[]> {
     const r = await db.query(`SELECT id, name, frequency, week_start "weekStart", month_start "monthStart", is_default "isDefault",

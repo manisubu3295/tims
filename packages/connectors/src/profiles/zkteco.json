@@ -1,0 +1,12 @@
+{
+  "id": "zkteco",
+  "name": "ZKTeco",
+  "verified": { "access": false, "sql": false },
+  "note": "Verify on real data.",
+  "timeZone": "machine",
+  "intervalMinutes": 5,
+  "lookbackDays": 45,
+  "punches": { "tables": "^CHECKINOUT$", "id": "id", "person": "USERID", "at": "CHECKTIME", "machine": "SENSORID", "direction": "CHECKTYPE" },
+  "machines": { "table": "Machines", "key": "MachineNumber", "name": "MachineAlias", "serial": "sn" },
+  "people": { "table": "USERINFO", "key": "USERID", "enrolled": "Badgenumber", "name": "Name" }
+}

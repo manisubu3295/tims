@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DbConfig } from "./index";
@@ -17,6 +17,26 @@ export function dpapiUnprotect(b64: string): string {
   } catch {
     throw new Error("Could not unlock the stored database password. If this data was restored from another PC, run repair from the installer.");
   }
+}
+
+/** The same protection without blocking the caller. Text travels on stdin and stdout only. Rejects on another PC. */
+export function dpapi(op: "protect" | "unprotect", text: string): Promise<string> {
+  const head = `Add-Type -AssemblyName System.Security; $e=[Text.Encoding]::UTF8.GetBytes('${ENTROPY}'); $in=[Console]::In.ReadToEnd().Trim();`;
+  // plain text crosses as base64, so spaces and non-English letters in a password survive
+  const body = op === "protect"
+    ? "[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Convert]::FromBase64String($in),$e,'LocalMachine'))"
+    : "[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($in),$e,'LocalMachine'))";
+  return new Promise((resolve, reject) => {
+    const p = spawn(PS, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", head + body], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+    let out = "";
+    p.stdout.on("data", (d) => { out += d; });
+    p.on("error", reject);
+    p.on("close", (code) => (code === 0 && out.trim()
+      ? resolve(op === "protect" ? out.trim() : Buffer.from(out.trim(), "base64").toString("utf8"))
+      : reject(new Error("Windows data protection failed"))));
+    p.stdin.on("error", () => { /* reported by close */ });
+    p.stdin.end(op === "protect" ? Buffer.from(text, "utf8").toString("base64") : text);
+  });
 }
 
 type Secret = string | { dpapi: string };

@@ -22,6 +22,7 @@ import { UploadsController } from "./punches/uploads.controller";
 import { ImportsController, MachinesController, SourcesController } from "./punches/machines.controller";
 import { EmployeesController, EnrolmentsController, PunchesController } from "./punches/employees.controller";
 import { tmpdir } from "node:os";
+import { ReaderController } from "./reader/reader.controller";
 import { TimesheetService } from "./timesheet/timesheet.service";
 import { CorrectionsController, LeaveController, PeriodsController, TimesheetController } from "./timesheet/timesheet.controller";
 import { TimesheetSettingsController } from "./timesheet/settings.controller";
@@ -52,7 +53,7 @@ class AppModule {
       module: AppModule,
       imports: [DbModule.forPool(pool)],
       controllers: [HealthController, AuthController, SetupController, UsersController, AuditController,
-        UploadsController, SourcesController, MachinesController, ImportsController, EmployeesController, EnrolmentsController, PunchesController,
+        UploadsController, ReaderController, SourcesController, MachinesController, ImportsController, EmployeesController, EnrolmentsController, PunchesController,
         TimesheetController, CorrectionsController, LeaveController, PeriodsController, TimesheetSettingsController, ReportsController,
         SalarySummaryController, SalaryRunsController, SalarySetupController],
       providers: [

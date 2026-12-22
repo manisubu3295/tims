@@ -6,7 +6,8 @@
   "scripts": {
     "build": "tsc -b",
     "dev": "tsc -b && node dist/main.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "reader": "tsc -b && node dist/agent-main.js"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",

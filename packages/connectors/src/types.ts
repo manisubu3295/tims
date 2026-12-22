@@ -1,7 +1,7 @@
 /** Wall-clock time as the machine showed it: "YYYY-MM-DD HH:MM:SS". Never converted between time zones. */
 export type WallClock = string;
 export type DateOrder = "DMY" | "MDY" | "YMD";
-export type FileFormat = "text" | "excel" | "access";
+export type FileFormat = "text" | "excel" | "access" | "sql";
 export type Profile = "essl" | "zkteco";
 
 export interface ParsedPunch {
@@ -10,7 +10,12 @@ export interface ParsedPunch {
   enrolled: string;
   at: WallClock;
   direction: string | null;
+  /** the vendor's own record number, where there is one: finds old punches that arrive late */
+  ref?: { table: string; id: number };
 }
+
+/** Where a vendor table stood when it was read. */
+export interface TableMark { rows: number; max: number }
 
 export interface ParsedMachine {
   key: string;
@@ -55,6 +60,7 @@ export interface ParseResult {
   rowsRead: number;
   tablesRead: string[];
   vendorDays?: VendorDay[];
+  marks?: Record<string, TableMark>;
 }
 
 /** Column choice for tabular files (text, Excel, an Access table without a profile). Indexes into `columns`. */
@@ -101,6 +107,8 @@ export interface ReadOptions {
 export type ConnectorErrorCode =
   | "unsupported_type" | "xls_old" | "sql_dump_later" | "bak_later" | "mysql_raw" | "empty_file" | "file_damaged"
   | "password_needed" | "password_wrong" | "profile_columns_missing" | "table_not_found" | "mapping_invalid"
+  | "profile_not_found" | "login_failed" | "server_unreachable" | "query_failed"
+  | "folder_not_found" | "folder_no_access" | "folder_not_answering" | "file_in_use" | "file_still_changing" | "share_login_failed"
   | "too_many_rows" | "parse_timeout" | "parse_memory" | "parse_failed";
 
 export class ConnectorError extends Error {

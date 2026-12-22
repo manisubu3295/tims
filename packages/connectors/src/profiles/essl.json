@@ -1,0 +1,13 @@
+{
+  "id": "essl",
+  "name": "eSSL eTimeTrackLite",
+  "verified": { "access": true, "sql": false },
+  "note": "SQL Server: verify on real data. Table names were seen only in a real Access file.",
+  "timeZone": "machine",
+  "intervalMinutes": 5,
+  "lookbackDays": 45,
+  "punches": { "tables": "^DeviceLogs(_\\d{1,2}_\\d{4})?$", "id": "DeviceLogId", "enrolled": "UserId", "at": "LogDate", "machine": "DeviceId", "direction": "Direction" },
+  "machines": { "table": "Devices", "key": "DeviceId", "name": "DeviceFName", "serial": "SerialNumber" },
+  "departments": { "table": "Departments", "key": "DepartmentId", "name": "DepartmentFName" },
+  "people": { "table": "Employees", "key": "EmployeeId", "enrolled": "EmployeeCodeInDevice", "code": "EmployeeCode", "name": "EmployeeName", "status": "Status", "department": "DepartmentId", "joined": "DOJ", "left": "DOR" }
+}

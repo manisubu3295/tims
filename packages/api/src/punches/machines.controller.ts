@@ -19,7 +19,7 @@ export class SourcesController {
   @Get() @Needs("machines.view")
   async list() {
     const r = await this.pool.query(
-      `SELECT s.id, s.name, s.no, s.created_at "createdAt",
+      `SELECT s.id, s.name, s.no, s.kind, s.enabled, s.created_at "createdAt",
               (SELECT count(*)::int FROM machine m WHERE m.source_id = s.id) machines,
               (SELECT count(*)::int FROM enrolment e WHERE e.source_id = s.id AND e.state <> 'linked') "unlinked",
               (SELECT max(finished_at) FROM import_batch b WHERE b.source_id = s.id) "lastImport"
@@ -70,7 +70,7 @@ export class MachinesController {
   @Get() @Needs("machines.view")
   async list() {
     const r = await this.pool.query(
-      `SELECT m.id, m.name, m.serial, m.site, m.status, m.pairing, to_char(m.complete_until, 'YYYY-MM-DD HH24:MI:SS') "completeUntil",
+      `SELECT m.id, m.name, m.serial, m.site, m.status, m.reviewed, m.pairing, to_char(m.complete_until, 'YYYY-MM-DD HH24:MI:SS') "completeUntil",
               m.source_id "sourceId", s.name "sourceName", m.created_at "createdAt",
               coalesce(st.punches, 0)::int punches, to_char(st.last, 'YYYY-MM-DD HH24:MI:SS') "lastPunch",
               (SELECT array_agg(l.vendor_key ORDER BY l.vendor_key) FROM machine_link l WHERE l.machine_id = m.id) "vendorKeys"
@@ -92,7 +92,7 @@ export class MachinesController {
     }
     const r = await this.pool.query(
       `UPDATE machine SET name = coalesce($3, name), site = CASE WHEN $4::boolean THEN $5 ELSE site END, status = coalesce($6, status),
-              pairing = coalesce($7, pairing)
+              pairing = coalesce($7, pairing), reviewed = true
         WHERE id = $1 AND tenant_id = $2 RETURNING id, name, serial, site, status, pairing`,
       [parse(Id, id), DEFAULT_TENANT_ID, b.name ?? null, b.site !== undefined, b.site || null, b.status ?? null, b.pairing ?? null]);
     if (!r.rowCount) throw new AppError("not_found", 404);
