@@ -1,0 +1,23 @@
+{
+  "name": "tims-phase0-spikes",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway Phase 0 proof tests. Not shipped.",
+  "scripts": {
+    "t2:mdb": "node t2-mdb/read-mdb.mjs",
+    "t2:tz": "node --test t2-mdb/timezone.test.mjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.2.14",
+    "@nestjs/core": "^11.2.14",
+    "@nestjs/platform-fastify": "^11.2.14",
+    "mdb-reader": "^4.0.0",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "tedious": "^19.2.2"
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  }
+}

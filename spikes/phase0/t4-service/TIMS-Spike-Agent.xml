@@ -1,0 +1,20 @@
+<!-- WinSW config. Template: service.ps1 fills {{...}} with absolute paths and writes the real config. -->
+<service>
+  <id>TIMS-Spike-Agent</id>
+  <name>TIMS Spike Agent</name>
+  <description>TIMS Phase 0: reader agent stand-in (heartbeat)</description>
+  <executable>{{NODE_EXE}}</executable>
+  <arguments>"{{SPIKE_DIR}}\t4-service\agent-heartbeat.mjs"</arguments>
+  <workingdirectory>{{SPIKE_DIR}}</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <depend>TIMS-Spike-PG</depend>
+  <serviceaccount><username>NT AUTHORITY\NetworkService</username></serviceaccount>
+  <onfailure action="restart" delay="5 sec"/>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>15 sec</stoptimeout>
+  <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>5</keepFiles></log>
+  <logpath>C:\ProgramData\TIMS-Spike\agent\winsw</logpath>
+</service>
