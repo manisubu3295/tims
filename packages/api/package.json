@@ -9,13 +9,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@tims/db": "workspace:*",
-    "@tims/domain": "workspace:*",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/static": "^10.1.12",
     "@nestjs/common": "^12.7.4",
     "@nestjs/core": "^12.7.4",
     "@nestjs/platform-fastify": "^12.7.4",
-    "@fastify/cookie": "^11.1.6",
-    "@fastify/static": "^10.1.12",
+    "@tims/connectors": "workspace:*",
+    "@tims/db": "workspace:*",
+    "@tims/domain": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "fastify": "5.12.10",
     "pg": "^8.23.1",

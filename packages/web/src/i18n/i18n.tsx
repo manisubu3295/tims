@@ -19,9 +19,11 @@ function lookup(bundle: unknown, key: string): string | undefined {
   return typeof cur === "string" ? cur : undefined;
 }
 
-/** Translate with {placeholders}. Falls back to English, then to the key itself (visible, never blank). */
+/** Translate with {placeholders}. Falls back to English, then to the key itself (visible, never blank).
+ *  When {n} is exactly 1 and a "<key>_one" string exists, that singular wording is used ("1 punch", not "1 punches"). */
 export function translate(lang: Lang, key: string, vars?: Record<string, string | number>): string {
-  const s = lookup(BUNDLES[lang], key) ?? lookup(BUNDLES.en, key) ?? key;
+  const one = vars && String(vars.n) === "1" ? lookup(BUNDLES[lang], `${key}_one`) ?? lookup(BUNDLES.en, `${key}_one`) : undefined;
+  const s = one ?? lookup(BUNDLES[lang], key) ?? lookup(BUNDLES.en, key) ?? key;
   return vars ? s.replace(/\{(\w+)\}/g, (_, k: string) => (k in vars ? String(vars[k]) : `{${k}}`)) : s;
 }
 

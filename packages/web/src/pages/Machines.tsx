@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router";
+import { api, type ImportRow, type MachineRow } from "../api";
+import { useAuth } from "../auth";
+import { LOCALE, useI18n } from "../i18n/i18n";
+import { Dialog, ErrorNotice, Field, Notice } from "../components/ui";
+import { day, instant, num, wallClock } from "../format";
+
+/** Machines: every machine with its last punch and count, so a silent one is easy to see; and the upload path. */
+export function Machines() {
+  const { t, lang } = useI18n();
+  const loc = LOCALE[lang];
+  const { can } = useAuth();
+  const [machines, setMachines] = useState<MachineRow[] | null>(null);
+  const [imports, setImports] = useState<ImportRow[]>([]);
+  const [error, setError] = useState<unknown>(null);
+  const [editing, setEditing] = useState<MachineRow | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [m, i] = await Promise.all([api<{ machines: MachineRow[] }>("GET", "/machines"), api<{ imports: ImportRow[] }>("GET", "/imports?pageSize=10")]);
+      setMachines(m.machines); setImports(i.imports); setError(null);
+    } catch (e) { setError(e); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const upload = can("punches.import") && <Link className="btn" to="/machines/upload">{t("machines.upload")}</Link>;
+  if (!machines) return <section><ErrorNotice error={error} />{!error && <p className="muted" role="status">{t("app.loading")}</p>}</section>;
+
+  if (machines.length === 0) {
+    return (
+      <section>
+        <h1 className="lead">{t("machines.emptyLead")}</h1>
+        <p className="lead-help">{t("machines.emptyHelp")}</p>
+        <div className="actions" style={{ marginTop: "var(--s5)" }}>{upload || <p className="muted">{t("machines.askHr")}</p>}</div>
+      </section>
+    );
+  }
+
+  const latest = machines.reduce<string | null>((a, m) => (m.lastPunch && (!a || m.lastPunch > a) ? m.lastPunch : a), null);
+  return (
+    <section>
+      <div className="page-head">
+        <div>
+          <h1 className="lead">{t("machines.lead", { n: machines.filter((m) => m.status === "included").length })}</h1>
+          <p className="lead-help">{latest ? t("machines.latest", { when: wallClock(latest, loc) }) : t("machines.noPunches")}</p>
+        </div>
+        {upload}
+      </div>
+      {message && <Notice kind="success">{message}</Notice>}
+      <ErrorNotice error={error} />
+      <div className="table-wrap">
+        <table className="responsive">
+          <thead><tr>
+            <th>{t("machines.machine")}</th><th>{t("machines.system")}</th><th>{t("machines.lastPunch")}</th><th>{t("machines.punches")}</th><th>{t("machines.status")}</th>
+            {can("machines.manage") && <th><span className="visually-hidden">{t("users.edit")}</span></th>}
+          </tr></thead>
+          <tbody>
+            {machines.map((m) => (
+              <tr key={m.id} data-disabled={m.status === "ignored"}>
+                <td>{m.name}<span className="sub">{m.serial ? t("machines.serial", { serial: m.serial }) : t("machines.noSerial")}{m.site ? ` · ${m.site}` : ""}</span></td>
+                <td data-label={t("machines.system")}>{m.sourceName}</td>
+                <td data-label={t("machines.lastPunch")}>{m.lastPunch ? wallClock(m.lastPunch, loc) : <span className="muted">{t("machines.never")}</span>}</td>
+                <td data-label={t("machines.punches")}>{num(m.punches, loc)}</td>
+                <td data-label={t("machines.status")}>{m.status === "ignored" ? <span className="tag">{t("machines.ignored")}</span> : t("machines.included")}</td>
+                {can("machines.manage") && <td><button className="btn quiet" onClick={() => { setMessage(null); setEditing(m); }} aria-label={`${t("users.edit")}: ${m.name}`}>{t("users.edit")}</button></td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {imports.length > 0 && (
+        <div className="section">
+          <h2>{t("machines.recentImports")}</h2>
+          <div className="table-wrap">
+            <table className="responsive">
+              <thead><tr><th>{t("machines.when")}</th><th>{t("machines.file")}</th><th>{t("machines.added")}</th><th>{t("machines.alreadyStored")}</th><th>{t("machines.by")}</th></tr></thead>
+              <tbody>
+                {imports.map((i) => (
+                  <tr key={i.id}>
+                    <td>{instant(i.finishedAt, loc)}</td>
+                    <td data-label={t("machines.file")}>{i.fileName ?? "—"}<span className="sub">{i.sourceName}{i.firstPunch ? ` · ${day(i.firstPunch, loc)} – ${day(i.lastPunch, loc)}` : ""}</span></td>
+                    <td data-label={t("machines.added")}>{num(i.added, loc)}</td>
+                    <td data-label={t("machines.alreadyStored")}>{num(i.alreadyStored, loc)}</td>
+                    <td data-label={t("machines.by")}>{i.byName ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {editing && <EditMachine machine={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setMessage(t("machines.saved")); void load(); }} />}
+    </section>
+  );
+}
+
+function EditMachine({ machine, onClose, onSaved }: { machine: MachineRow; onClose: () => void; onSaved: () => void }) {
+  const { t } = useI18n();
+  const [name, setName] = useState(machine.name);
+  const [site, setSite] = useState(machine.site ?? "");
+  const [ignored, setIgnored] = useState(machine.status === "ignored");
+  const [error, setError] = useState<unknown>(null);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    try { await api("PATCH", `/machines/${machine.id}`, { name: name.trim(), site: site.trim() || null, status: ignored ? "ignored" : "included" }); onSaved(); }
+    catch (err) { setError(err); }
+  }
+  return (
+    <Dialog open onClose={onClose} title={t("machines.editTitle")}>
+      <form className="form" onSubmit={save} noValidate>
+        <Field label={t("machines.name")} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} required />
+        <Field label={t("machines.site")} hint={t("machines.siteHint")} value={site} maxLength={80} onChange={(e) => setSite(e.target.value)} />
+        <label className="check">
+          <input type="checkbox" checked={ignored} onChange={(e) => setIgnored(e.target.checked)} />
+          <span>{t("machines.ignore")}</span>
+          <span className="hint small muted">{t("machines.ignoreHelp")}</span>
+        </label>
+        <ErrorNotice error={error} />
+        <div className="actions"><button className="btn" type="submit" disabled={!name.trim()}>{t("common.save")}</button><button className="btn quiet" type="button" onClick={onClose}>{t("common.cancel")}</button></div>
+      </form>
+    </Dialog>
+  );
+}

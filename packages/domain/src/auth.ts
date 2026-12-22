@@ -9,6 +9,8 @@ export const PERMISSIONS = [
   "reports.view",
   "machines.view",
   "machines.manage",
+  "punches.import",
+  "employees.manage",
   "salary.view",
   "salary.run",
   "settings.manage",
@@ -20,7 +22,8 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 const BASE: Record<Role, readonly Permission[]> = {
   admin: PERMISSIONS,
-  hr: ["attendance.view", "attendance.edit", "attendance.approve", "reports.view", "machines.view"],
+  // HR uploads attendance files and matches employees (the manual path must work without an Admin)
+  hr: ["attendance.view", "attendance.edit", "attendance.approve", "reports.view", "machines.view", "punches.import", "employees.manage"],
   viewer: ["attendance.view", "reports.view", "machines.view"],
 };
 

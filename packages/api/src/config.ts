@@ -7,6 +7,8 @@ export interface AppConfig {
   port: number;
   /** built web interface, served as static files; null = API only */
   webDir: string | null;
+  /** writable data folder (uploads waiting to be imported); C:\\ProgramData\\TIMS when installed */
+  dataDir: string;
 }
 
 export function configFromEnv(env = process.env): AppConfig {
@@ -17,5 +19,6 @@ export function configFromEnv(env = process.env): AppConfig {
     host: "127.0.0.1",
     port: Number(env.TIMS_PORT ?? 55480),
     webDir: env.TIMS_WEB_DIR ?? join(repo, "packages", "web", "dist"),
+    dataDir: env.TIMS_DATA_DIR ?? join(repo, ".dev", "data"),
   };
 }

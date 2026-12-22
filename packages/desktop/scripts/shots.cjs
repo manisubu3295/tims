@@ -14,12 +14,27 @@ app.whenReady().then(async () => {
   mkdirSync(outDir, { recursive: true });
   const win = new BrowserWindow({ width: 1280, height: 820, show: false, webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false } });
   // hidden windows pause animations: switch them off so captures show the end state
-  win.webContents.on("dom-ready", () => win.webContents.insertCSS("*,*::before,*::after{transition:none!important;animation:none!important}"));
+  // page errors are printed so a blank capture is never mistaken for a working screen
+  win.webContents.on("console-message", (e) => { if (e.level === "error" || e.level === "warning") console.log(`console ${e.level}: ${e.message}`); });
+  win.webContents.on("dom-ready",() => win.webContents.insertCSS("*,*::before,*::after{transition:none!important;animation:none!important}"));
   for (const s of scenario) {
     win.setContentSize(s.width ?? 1280, s.height ?? 820);
     if (s.url) { await win.loadURL(ORIGIN + s.url); await sleep(600); }
     for (const js of s.steps ?? []) {
-      try { await win.webContents.executeJavaScript(js, true); } catch (e) { console.log(`step failed in ${s.name}: ${e.message}`); }
+      try {
+        if (typeof js === "object" && js.file) {
+          // { "file": "C:/path/file.csv", "selector": "#upload-file" }: a page script cannot set a file input; DevTools can
+          const dbg = win.webContents.debugger;
+          if (!dbg.isAttached()) dbg.attach("1.3");
+          const { root } = await dbg.sendCommand("DOM.getDocument");
+          const { nodeId } = await dbg.sendCommand("DOM.querySelector", { nodeId: root.nodeId, selector: js.selector ?? "input[type=file]" });
+          await dbg.sendCommand("DOM.setFileInputFiles", { nodeId, files: [js.file] });
+        } else if (typeof js === "object" && js.sleep) {
+          await sleep(js.sleep);
+        } else {
+          await win.webContents.executeJavaScript(js, true);
+        }
+      } catch (e) { console.log(`step failed in ${s.name}: ${e.message}`); }
       await sleep(s.stepWait ?? 350);
     }
     await sleep(s.wait ?? 400);

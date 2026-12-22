@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import en from "../src/i18n/en.json";
 import ta from "../src/i18n/ta.json";
+import { translate } from "../src/i18n/i18n";
 
 // paths are arrays: some keys (audit actions like "login.success") contain dots themselves
 const paths = (o: unknown, p: string[] = []): string[][] =>
@@ -47,5 +48,31 @@ describe("language files", () => {
     const errs = Object.keys((en as any).errors);
     expect([...codes].filter((c) => !errs.includes(c))).toEqual([]);
     expect([...actions].filter((a) => !(a in (en as any).audit.actions))).toEqual([]);
+  });
+
+  it("covers every file-reader error and every reason a line can be rejected", () => {
+    const types = readFileSync(join(__dirname, "..", "..", "connectors", "src", "types.ts"), "utf8");
+    const union = (name: string) => {
+      const m = new RegExp(`export type ${name} =([^;]+);`).exec(types);
+      return m ? [...m[1]!.matchAll(/"([a-z_]+)"/g)].map((x) => x[1]!) : [];
+    };
+    const errorCodes = union("ConnectorErrorCode"), reasons = union("RejectReason");
+    expect(errorCodes.length).toBeGreaterThan(10);
+    expect(reasons.length).toBeGreaterThan(5);
+    expect(errorCodes.filter((c) => !((en as any).errors[c]))).toEqual([]);
+    expect(reasons.filter((r) => !((en as any).reject[r]))).toEqual([]);
+  });
+
+  it("uses the singular wording when the count is 1, in both languages", () => {
+    expect(translate("en", "upload.doneAdded", { n: "1" })).toBe("1 new punch is in TIMS.");
+    expect(translate("en", "upload.doneAdded", { n: "2" })).toBe("2 new punches are in TIMS.");
+    expect(translate("en", "upload.doneAdded", { n: "1,000" })).toBe("1,000 new punches are in TIMS.");
+    expect(translate("ta", "upload.doneAdded", { n: "1" })).toBe("1 புதிய பதிவு TIMS-இல் சேர்ந்தது.");
+    // every singular form belongs to a real key that counts with {n}
+    for (const k of keys(en).filter((k) => k.endsWith("_one"))) {
+      const base = get(en, k.slice(0, -4));
+      expect(typeof base, k).toBe("string");
+      expect(base, k).toContain("{n}");
+    }
   });
 });

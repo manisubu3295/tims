@@ -1,0 +1,21 @@
+{
+  "name": "@tims/connectors",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -b",
+    "test": "tsc -b && vitest run"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "mdb-reader": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -17,6 +17,9 @@ describe("permissions", () => {
     expect(p.has("users.manage")).toBe(false);
     expect(p.has("settings.manage")).toBe(false);
     expect(p.has("salary.view")).toBe(false);
+    expect(p.has("punches.import")).toBe(true);
+    expect(p.has("employees.manage")).toBe(true);
+    expect(p.has("machines.manage")).toBe(false);
   });
   it("hr gets salary only when switched on", () => {
     expect(permissionsFor("hr", true).has("salary.run")).toBe(true);
@@ -26,6 +29,8 @@ describe("permissions", () => {
     expect(p.has("salary.view")).toBe(false);
     expect(p.has("attendance.edit")).toBe(false);
     expect(p.has("attendance.view")).toBe(true);
+    expect(p.has("punches.import")).toBe(false);
+    expect(p.has("employees.manage")).toBe(false);
     expect(salaryAccessAllowed("viewer")).toBe(false);
   });
 });

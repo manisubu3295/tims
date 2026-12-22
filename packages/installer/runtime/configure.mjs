@@ -81,6 +81,7 @@ function writeApiServiceConfig(apiPort) {
   <env name="TIMS_CONNECTION" value="${connFile}"/>
   <env name="TIMS_PORT" value="${apiPort}"/>
   <env name="TIMS_WEB_DIR" value="${join(appDir, "web")}"/>
+  <env name="TIMS_DATA_DIR" value="${dataRoot}"/>
   <env name="NODE_ENV" value="production"/>
   <startmode>Automatic</startmode>
   <depend>${DB_SERVICE}</depend>

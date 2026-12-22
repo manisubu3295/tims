@@ -2,11 +2,14 @@ import { Inject, Injectable } from "@nestjs/common";
 import { schema, type Db } from "@tims/db";
 import { DEFAULT_TENANT_ID } from "@tims/domain";
 import { DB } from "./tokens";
+import type { PoolClient } from "pg";
 
 export type AuditAction =
   | "login.success" | "login.failed" | "login.locked" | "logout" | "password.changed" | "password.recovered"
   | "setup.completed" | "user.created" | "user.updated" | "user.disabled" | "user.enabled" | "user.password_reset"
-  | "recovery_code.regenerated" | "settings.changed";
+  | "recovery_code.regenerated" | "settings.changed"
+  | "source.created" | "source.renamed" | "machine.updated" | "import.completed" | "upload.discarded"
+  | "employee.created" | "employee.updated" | "enrolment.linked" | "enrolment.unlinked";
 
 export interface Actor { id: string | null; username: string | null }
 
@@ -22,4 +25,12 @@ export class AuditService {
       entity: entity?.type ?? null, entityId: entity?.id ?? null, detail,
     });
   }
+}
+
+/** The same audit entry written inside a raw SQL transaction (imports), so it commits or rolls back with the work. */
+export async function auditSql(q: Pick<PoolClient, "query">, action: AuditAction, who: Actor, entity: { type: string; id: string } | null,
+                               detail: Record<string, unknown> = {}): Promise<void> {
+  await q.query(
+    `INSERT INTO audit_log (tenant_id, action, user_id, username, entity, entity_id, detail) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [DEFAULT_TENANT_ID, action, who.id, who.username, entity?.type ?? null, entity?.id ?? null, JSON.stringify(detail)]);
 }

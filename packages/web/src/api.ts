@@ -56,3 +56,85 @@ export interface UserRow {
   lastLoginAt: string | null; createdAt: string;
 }
 export interface AuditRow { id: number; at: string; username: string | null; action: string; entity: string | null; detail: Record<string, unknown> }
+
+/** Upload a file as a raw body, with progress. fetch() cannot report upload progress, so this uses XHR. */
+export function uploadFile<T>(path: string, file: File, onProgress: (fraction: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", API + path);
+    x.setRequestHeader("content-type", "application/octet-stream");
+    x.setRequestHeader("x-tims-request", "1");
+    x.setRequestHeader("x-file-name", encodeURIComponent(file.name));
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    x.onerror = () => reject(new ApiError("network", 0, "upload failed"));
+    x.onload = () => {
+      let data: unknown = null;
+      try { data = x.responseText ? JSON.parse(x.responseText) : null; } catch { /* non-JSON */ }
+      if (x.status >= 200 && x.status < 300) return resolve(data as T);
+      const err = (data as { error?: { code?: string; details?: unknown } } | null)?.error;
+      const e = new ApiError(err?.code ?? "unexpected", x.status, err?.details);
+      if (x.status === 401) signedOutListeners.forEach((l) => l(e));
+      reject(e);
+    };
+    x.send(file);
+  });
+}
+
+/* ---------- Phase 2: punches ---------- */
+
+export interface Mapping {
+  hasHeader: boolean; enrolled: number; datetime: number | null; date: number | null; time: number | null;
+  code: number | null; name: number | null; machine: number | null; direction: number | null; dateOrder: "DMY" | "MDY" | "YMD";
+}
+export interface Container { name: string; rows: number }
+export type Inspect =
+  | { format: "access"; profile: "essl" | "zkteco"; tables: Container[];
+      summary: { punches: number; rowsRead: number; rejectedCount: number; people: number; first: string | null; last: string | null;
+                 machines: { key: string; name: string | null; serial: string | null; punches: number }[] } }
+  | { format: "text" | "excel" | "access"; profile: null; containers: Container[]; container: string | null; columns: string[];
+      hasHeader: boolean; sample: string[][]; suggested: Mapping; remembered: boolean; encoding?: string };
+export interface InspectResponse { upload: { id: string; fileName?: string; size?: number }; inspect: Inspect | null; problem?: { code: string; details?: unknown } }
+export interface SourceRow { id: string; name: string; no: number; machines: number; unlinked: number; lastImport: string | null }
+export interface MachineRow {
+  id: string; name: string; serial: string | null; site: string | null; status: "included" | "ignored"; sourceId: string; sourceName: string;
+  punches: number; lastPunch: string | null; vendorKeys: string[] | null;
+}
+export type MachineChoice = { machineId: string } | { newName: string } | { ignore: true };
+export interface Preview {
+  source: { id: string; name: string };
+  file: { name: string; first: string | null; last: string | null; rowsRead: number; punches: number; rejectedCount: number;
+          rejected: { row: number; reason: string; value?: string }[]; profile: string | null; format: string };
+  range: { from: string; to: string } | null;
+  coverage: { none: boolean; startsBefore: boolean; endsAfter: boolean };
+  machines: { key: string; name: string | null; serial: string | null; punches: number; first: string | null; last: string | null;
+    resolution: { kind: "serial" | "linked" | "chosen" | "new" | "needed"; machineId?: string; machineName?: string; ignored?: boolean; otherSource?: string | null } }[];
+  needsMachineChoice: boolean;
+  counts: { inRange: number; new: number; alreadyStored: number; outside: number; duplicates: number; ignored: number; employees: number };
+  matching: { linked: number; create: number; suggested: number; unmatched: number; ambiguous: number };
+  resignedPunching: { enrolled: string; code: string | null; name: string | null; leftOn: string | null; lastPunch: string }[];
+  sample: { at: string; enrolled: string; inFile: boolean; code: string | null; name: string | null; machine: string | null; direction: string | null }[];
+}
+export interface ImportResult {
+  importId: string; seconds: number; employeesCreated: number; resignedPunching: number; first: string | null; last: string | null;
+  counts: { inRange: number; added: number; alreadyStored: number; ignored: number; outside: number; duplicates: number; rejected: number };
+  enrolments: Record<string, number>;
+}
+export interface ImportRow {
+  id: string; fileName: string | null; format: string | null; profile: string | null; sourceName: string; byName: string | null;
+  rangeFrom: string | null; rangeTo: string | null; rowsRead: number; rowsRejected: number; inRange: number; added: number;
+  alreadyStored: number; employeesCreated: number; firstPunch: string | null; lastPunch: string | null; finishedAt: string;
+}
+export interface EmployeeRow {
+  id: string; code: string; name: string; status: "active" | "left"; department: string | null; joinedOn: string | null; leftOn: string | null;
+  nameMissing: boolean; numbers: { sourceId: string; source: string; enrolled: string }[]; lastPunch: string | null;
+}
+export interface EnrolmentRow {
+  sourceId: string; sourceName: string; enrolled: string; state: "suggested" | "unmatched" | "ambiguous";
+  suggestedId: string | null; suggestedCode: string | null; suggestedName: string | null;
+  people: { code: string | null; name: string | null; status: string | null }[]; punches: number; lastPunch: string | null;
+}
+export interface PunchRow { id: string; at: string; enrolled: string; direction: string | null; machineId: string; machine: string; employeeId: string | null; code: string | null; name: string | null }
+export interface Summary {
+  punches: number; machines: number; employees: number; openNumbers: number; missingNames: number; lastPunch: string | null;
+  lastImport: { at: string; added: number; source: string; fileName: string | null; lastPunch: string | null } | null;
+}

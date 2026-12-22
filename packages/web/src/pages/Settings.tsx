@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice, SecretBox } from "../components/ui";
 import { PasswordForm } from "./SignIn";
+import { Employees } from "./Employees";
 
 type Role = "admin" | "hr" | "viewer";
 
@@ -16,12 +17,14 @@ export function Settings() {
     <section>
       <h1 className="lead" style={{ marginBottom: "var(--s5)" }}>{t("settings.title")}</h1>
       <nav className="tabs" aria-label={t("settings.title")}>
+        <NavLink to="/settings/employees">{t("settings.employees")}</NavLink>
         {can("users.manage") && <NavLink to="/settings/users">{t("settings.users")}</NavLink>}
         {can("audit.view") && <NavLink to="/settings/activity">{t("settings.auditLog")}</NavLink>}
         <NavLink to="/settings/account">{t("settings.myAccount")}</NavLink>
       </nav>
       <Routes>
-        <Route index element={<Navigate to={can("users.manage") ? "users" : "account"} replace />} />
+        <Route index element={<Navigate to="employees" replace />} />
+        <Route path="employees/*" element={<Employees />} />
         {can("users.manage") && <Route path="users" element={<Users />} />}
         {can("audit.view") && <Route path="activity" element={<Activity />} />}
         <Route path="account" element={<Account />} />

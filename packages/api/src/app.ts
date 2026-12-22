@@ -16,6 +16,12 @@ import { SessionService } from "./auth/session";
 import { AuthController } from "./auth/auth.controller";
 import { SetupController } from "./setup.controller";
 import { AuditController, UsersController } from "./users.controller";
+import { UPLOAD_DIR } from "./tokens";
+import { UploadsService } from "./punches/uploads.service";
+import { UploadsController } from "./punches/uploads.controller";
+import { ImportsController, MachinesController, SourcesController } from "./punches/machines.controller";
+import { EmployeesController, EnrolmentsController, PunchesController } from "./punches/employees.controller";
+import { tmpdir } from "node:os";
 
 export const API_PREFIX = "api/v1";
 const VERSION: string = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8")).version;
@@ -33,13 +39,15 @@ class HealthController {
 
 @Module({})
 class AppModule {
-  static with(pool: Pool): DynamicModule {
+  static with(pool: Pool, uploadDir: string): DynamicModule {
     return {
       module: AppModule,
       imports: [DbModule.forPool(pool)],
-      controllers: [HealthController, AuthController, SetupController, UsersController, AuditController],
+      controllers: [HealthController, AuthController, SetupController, UsersController, AuditController,
+        UploadsController, SourcesController, MachinesController, ImportsController, EmployeesController, EnrolmentsController, PunchesController],
       providers: [
-        AuditService, SessionService,
+        AuditService, SessionService, UploadsService,
+        { provide: UPLOAD_DIR, useValue: uploadDir },
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: ErrorFilter },
       ],
@@ -47,17 +55,20 @@ class AppModule {
   }
 }
 
-export interface CreateAppOptions { pool: Pool; webDir: string | null; port: number; quiet?: boolean }
+export interface CreateAppOptions { pool: Pool; webDir: string | null; port: number; quiet?: boolean; dataDir?: string }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export async function createApp(o: CreateAppOptions): Promise<NestFastifyApplication> {
   const adapter = new FastifyAdapter({ bodyLimit: 1024 * 1024, trustProxy: false });
-  const app = await NestFactory.create<NestFastifyApplication>(AppModule.with(o.pool), adapter,
+  const uploadDir = join(o.dataDir ?? join(tmpdir(), "tims-data"), "uploads");
+  const app = await NestFactory.create<NestFastifyApplication>(AppModule.with(o.pool, uploadDir), adapter,
     { logger: o.quiet ? false : ["error", "warn"] });
   app.setGlobalPrefix(API_PREFIX);
   const f = app.getHttpAdapter().getInstance();
   await f.register(fastifyCookie);
+  // Uploaded files arrive as a raw stream; the upload service writes them to disk with its own size limit.
+  f.addContentTypeParser("application/octet-stream", (_req, payload, done) => done(null, payload));
 
   // Only answer requests addressed to this PC (blocks DNS-rebinding from web pages).
   const allowedHosts = new Set([`127.0.0.1:${o.port}`, `localhost:${o.port}`, `[::1]:${o.port}`]);
