@@ -6,7 +6,7 @@
   "scripts": {
     "build": "pnpm -r --filter=!@tims/installer --filter=!tims run build",
     "test": "pnpm -r run test",
-    "typecheck": "tsc -b packages/domain packages/db packages/api",
+    "typecheck": "tsc -b packages/formula packages/domain packages/db packages/api",
     "dev:db": "node packages/installer/scripts/dev-db.mjs",
     "dev:api": "pnpm --filter @tims/api run dev",
     "dev:web": "pnpm --filter @tims/web run dev",

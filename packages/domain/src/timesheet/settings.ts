@@ -61,30 +61,62 @@ export function planFor(a: AssignmentRow | null, shifts: Map<string, Shift>, day
   }
 }
 
-export interface PayGroupRow { frequency: "weekly" | "monthly"; weekStart: number; monthStart: number }
+export interface PayGroupRow {
+  frequency: "weekly" | "biweekly" | "semi_monthly" | "monthly" | "custom";
+  weekStart: number;                                   // weekly: 1 = Monday
+  monthStart: number;                                  // monthly: 26 = 26th to 25th
+  anchor?: string | null;                              // every two weeks: the first day of any one period
+  customPeriods?: { from: string; to: string }[];      // custom dates, entered by the Admin
+  payDayOffset?: number;                               // pay day, in days after the period ends
+}
 
-/** The pay period holding `day`. Weekly: from the week-start day. Monthly: from monthStart (26 = 26th to 25th). */
+/** Custom dates have no rule: a day outside every entered period belongs to none. */
+export class NoPeriod extends Error { constructor() { super("no_pay_period"); } }
+
+/** The pay period holding `day`. */
 export function periodFor(g: PayGroupRow, day: string): { from: string; to: string } {
+  const dow = new Date(daySec(day) * 1000).getUTCDay();             // 0 = Sunday
   if (g.frequency === "weekly") {
-    const dow = new Date(daySec(day) * 1000).getUTCDay();           // 0 = Sunday
-    const back = (dow - (g.weekStart % 7) + 7) % 7;
-    const from = addDays(day, -back);
+    const from = addDays(day, -((dow - (g.weekStart % 7) + 7) % 7));
     return { from, to: addDays(from, 6) };
   }
+  if (g.frequency === "biweekly") {
+    if (!g.anchor) throw new NoPeriod();
+    const n = Math.round((daySec(day) - daySec(g.anchor)) / 86400);
+    const from = addDays(day, -(((n % 14) + 14) % 14));
+    return { from, to: addDays(from, 13) };
+  }
+  if (g.frequency === "custom") {
+    const p = g.customPeriods?.find((x) => x.from <= day && x.to >= day);
+    if (!p) throw new NoPeriod();
+    return { from: p.from, to: p.to };
+  }
   const [y, m, d] = [+day.slice(0, 4), +day.slice(5, 7), +day.slice(8, 10)];
-  const startMonth = d >= g.monthStart ? m : m - 1;                   // the month the period starts in
-  const start = new Date(Date.UTC(y, startMonth - 1, g.monthStart));
-  const end = new Date(Date.UTC(y, startMonth, g.monthStart - 1));
   const iso = (x: Date) => x.toISOString().slice(0, 10);
-  return { from: iso(start), to: iso(end) };
+  if (g.frequency === "semi_monthly") {
+    return d <= 15 ? { from: iso(new Date(Date.UTC(y, m - 1, 1))), to: iso(new Date(Date.UTC(y, m - 1, 15))) }
+      : { from: iso(new Date(Date.UTC(y, m - 1, 16))), to: iso(new Date(Date.UTC(y, m, 0))) };
+  }
+  const startMonth = d >= g.monthStart ? m : m - 1;                   // the month the period starts in
+  return { from: iso(new Date(Date.UTC(y, startMonth - 1, g.monthStart))), to: iso(new Date(Date.UTC(y, startMonth, g.monthStart - 1))) };
 }
 
 /** Periods from the one holding `from` to the one holding `to`, in order. */
 export function periodsBetween(g: PayGroupRow, from: string, to: string): { from: string; to: string }[] {
+  if (g.frequency === "custom") {
+    return (g.customPeriods ?? []).filter((p) => p.to >= from && p.from <= to).map((p) => ({ from: p.from, to: p.to })).sort((a, b) => (a.from < b.from ? -1 : 1));
+  }
   const out: { from: string; to: string }[] = [];
   let p = periodFor(g, from);
   while (p.from <= to) { out.push(p); p = periodFor(g, addDays(p.to, 1)); }
   return out;
+}
+
+/** Pay day, and this run's place among the runs paid in the same calendar month (a month can hold five pay days). */
+export function runInMonth(g: PayGroupRow, period: { from: string; to: string }): { payDay: string; index: number; count: number } {
+  const off = g.payDayOffset ?? 0, payDay = addDays(period.to, off), month = payDay.slice(0, 7);
+  const near = periodsBetween(g, addDays(period.from, -70 - off), addDays(period.to, 70)).filter((p) => addDays(p.to, off).slice(0, 7) === month);
+  return { payDay, index: near.findIndex((p) => p.from === period.from) + 1, count: near.length };
 }
 
 /** Measured breaks need punches in and out; first-and-last pairing cannot see them (spec: settings must block it). */
