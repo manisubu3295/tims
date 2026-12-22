@@ -2,7 +2,7 @@
 // Calendar: 1 Nov 2026 is a Sunday. Sundays are the weekly off. November has 30 days, December 31.
 import { describe, it, expect } from "vitest";
 import {
-  DEFAULT_RULES, SALARY_VARIABLES, addDays, calculate, calculatePayslip, componentLines, cutWeeks, periodFor, periodsBetween, priceLateChanges, runInMonth, share,
+  DEFAULT_RULES, SALARY_VARIABLES, addDays, calculate, calculatePayslip, componentLines, cutWeeks, periodFor, periodsBetween, priceLateChanges, runInMonth, share, splitByMonth,
   type Component, type DayResult, type PayGroupRow, type SalaryInput, type SalaryTerms, type SalaryType, type Shift, type Structure,
 } from "../src";
 import { Num, checkFormulas } from "@tims/formula";
@@ -235,4 +235,20 @@ describe("late punches after a paid period", () => {
     // 3.5 days = 2143.75 -> 2144, less 214.40 = 1929.60; 2205 - 1929.60 = 275.40
   });
   it("is pure: the saved input gives the same payslip again", () => { expect(componentLines(structuredClone(paid))).toEqual(componentLines(paid)); });
+});
+
+describe("reports by calendar month", () => {
+  const WED = ["2026-09-28", "2026-10-04"] as const;   // Monday 28 Sep to Sunday 4 Oct: 3 working days, then 3
+  it("a week crossing two months is shared by paid days and adds up exactly", () => {
+    const i = input(...WED, [], { "2026-10-03": ABSENT });                                 // 3 days in September, 2 in October
+    expect(splitByMonth(i, { gross: "1000.01", deductions: "100.00" })).toEqual([
+      { month: "2026-09", gross: "600.01", deductions: "60.00", net: "540.01" },           // 600.006 -> 600.01
+      { month: "2026-10", gross: "400.00", deductions: "40.00", net: "360.00" }]);
+  });
+  it("days another run paid carry no share; with no paid days at all, employed days decide", () => {
+    const i = input(...WED, [], {}, { paidElsewhere: ["2026-09-28", "2026-09-29", "2026-09-30"] });
+    expect(splitByMonth(i, { gross: "300.00", deductions: "0.00" }).map((m) => m.net)).toEqual(["0.00", "300.00"]);
+    const all = Object.fromEntries(Array.from({ length: 7 }, (_, n) => [addDays(WED[0], n), ABSENT]));
+    expect(splitByMonth(input(...WED, [], all), { gross: "70.00", deductions: "0.00" }).map((m) => m.net)).toEqual(["30.00", "40.00"]);
+  });
 });

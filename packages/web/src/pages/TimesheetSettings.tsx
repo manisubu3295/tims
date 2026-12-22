@@ -396,9 +396,9 @@ function PayGroupRow({ g, edit, onSaved }: { g: PayGroup & { employees: number; 
   const { t, lang } = useI18n();
   const loc = LOCALE[lang];
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ name: g.name, frequency: g.frequency, weekStart: g.weekStart, monthStart: g.monthStart });
+  const [f, setF] = useState<GroupFields>({ name: g.name, frequency: g.frequency, weekStart: g.weekStart, monthStart: g.monthStart, anchor: g.anchor, payDayOffset: g.payDayOffset, customPeriods: g.customPeriods });
   const [error, setError] = useState<unknown>(null);
-  const describe = g.frequency === "weekly" ? t("groups.weekly", { day: dowName(g.weekStart % 7, loc) }) : g.monthStart === 1 ? t("groups.monthly") : t("groups.monthlyFrom", { n: g.monthStart });
+  const describe = g.frequency === "weekly" ? t("groups.weekly", { day: dowName(g.weekStart % 7, loc) }) : g.frequency !== "monthly" ? t(`groups.${g.frequency}`) : g.monthStart === 1 ? t("groups.monthly") : t("groups.monthlyFrom", { n: g.monthStart });
   return (
     <li>
       <span><strong>{g.name}</strong>: {describe}</span>
@@ -420,30 +420,39 @@ function PayGroupRow({ g, edit, onSaved }: { g: PayGroup & { employees: number; 
   );
 }
 
-type GroupFields = { name: string; frequency: "weekly" | "monthly"; weekStart: number; monthStart: number };
+type GroupFields = Pick<PayGroup, "name" | "frequency" | "weekStart" | "monthStart" | "anchor" | "payDayOffset" | "customPeriods">;
 function PeriodFields({ f, setF, disabled }: { f: GroupFields; setF: (f: GroupFields) => void; disabled?: boolean }) {
   const { t, lang } = useI18n();
   const loc = LOCALE[lang];
+  const period = (i: number, k: "from" | "to", v: string) => setF({ ...f, customPeriods: f.customPeriods.map((p, n) => (n === i ? { ...p, [k]: v } : p)) });
   return (
+    <>
     <div className="row2">
-      <div className="field"><label>{t("groups.frequency")}</label>
-        <select disabled={disabled} value={f.frequency} onChange={(e) => setF({ ...f, frequency: e.target.value as "weekly" | "monthly" })}>
-          <option value="weekly">{t("groups.freq_weekly")}</option><option value="monthly">{t("groups.freq_monthly")}</option>
-        </select></div>
+      <label className="field"><span className="label-like">{t("groups.frequency")}</span>
+        <select disabled={disabled} value={f.frequency} onChange={(e) => setF({ ...f, frequency: e.target.value as GroupFields["frequency"] })}>
+          {["weekly", "biweekly", "semi_monthly", "monthly", "custom"].map((x) => <option key={x} value={x}>{t(`groups.freq_${x}`)}</option>)}
+        </select></label>
       {f.frequency === "weekly"
         ? <div className="field"><label>{t("groups.weekStarts")}</label>
             <select disabled={disabled} value={f.weekStart} onChange={(e) => setF({ ...f, weekStart: Number(e.target.value) })}>
               {[1, 2, 3, 4, 5, 6, 7].map((d) => <option key={d} value={d}>{dowName(d % 7, loc)}</option>)}
             </select></div>
-        : <Field label={t("groups.monthStarts")} hint={t("groups.monthStartsHint")} type="number" min={1} max={28} disabled={disabled} value={String(f.monthStart)} onChange={(e) => setF({ ...f, monthStart: Number(e.target.value) })} />}
+        : f.frequency === "biweekly" ? <Field label={t("groups.anchor")} type="date" required disabled={disabled} value={f.anchor ?? ""} onChange={(e) => setF({ ...f, anchor: e.target.value || null })} />
+        : f.frequency === "monthly" && <Field label={t("groups.monthStarts")} hint={t("groups.monthStartsHint")} type="number" min={1} max={28} disabled={disabled} value={String(f.monthStart)} onChange={(e) => setF({ ...f, monthStart: Number(e.target.value) })} />}
     </div>
+    {f.frequency === "custom" && <fieldset className="radio-list"><legend>{t("groups.periods")}</legend>
+      {f.customPeriods.map((p, i) => <div className="row2" key={i}><Field label={t("range.from")} type="date" required value={p.from} onChange={(e) => period(i, "from", e.target.value)} /><Field label={t("range.to")} type="date" required min={p.from} value={p.to} onChange={(e) => period(i, "to", e.target.value)} />
+        <button type="button" className="btn link small" onClick={() => setF({ ...f, customPeriods: f.customPeriods.filter((_, n) => n !== i) })}>{t("salary.remove")}</button></div>)}
+      <div className="actions"><button type="button" className="btn quiet" onClick={() => setF({ ...f, customPeriods: [...f.customPeriods, { from: "", to: "" }] })}>{t("groups.addPeriod")}</button></div></fieldset>}
+    <Field label={t("groups.payDay")} type="number" min={0} max={31} value={String(f.payDayOffset)} onChange={(e) => setF({ ...f, payDayOffset: Number(e.target.value) })} />
+    </>
   );
 }
 
 function AddPayGroup({ onSaved }: { onSaved: () => void }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState<GroupFields>({ name: "", frequency: "monthly", weekStart: 1, monthStart: 1 });
+  const [f, setF] = useState<GroupFields>({ name: "", frequency: "monthly", weekStart: 1, monthStart: 1, anchor: null, payDayOffset: 0, customPeriods: [] });
   const [error, setError] = useState<unknown>(null);
   if (!open) return <div className="actions" style={{ marginTop: "var(--s4)" }}><button className="btn quiet" onClick={() => setOpen(true)}>{t("groups.add")}</button></div>;
   return (

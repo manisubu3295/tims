@@ -13,7 +13,10 @@ import { ErrorNotice, Solo } from "./components/ui";
 import { Setup } from "./pages/Setup";
 import { ForcedPasswordChange, SignIn } from "./pages/SignIn";
 import { Shell } from "./pages/Shell";
-import { Home, Later } from "./pages/Home";
+import { Home } from "./pages/Home";
+import { Salary } from "./pages/Salary";
+import { PrintSummary } from "./pages/SalarySummary";
+import { PrintPayslips, PrintRegister } from "./pages/SalaryPrint";
 import { Settings } from "./pages/Settings";
 import { Machines } from "./pages/Machines";
 import { Upload } from "./pages/Upload";
@@ -38,10 +41,13 @@ function App() {
       return (
         <Routes>
           {state.me.permissions.includes("reports.view") && <Route path="print/report" element={<PrintReport />} />}
+          {state.me.permissions.includes("salary.view") && <Route path="print/payslips" element={<PrintPayslips />} />}
+          {state.me.permissions.includes("salary.view") && <Route path="print/register" element={<PrintRegister />} />}
+          {state.me.permissions.includes("salary.view") && <Route path="print/summary" element={<PrintSummary />} />}
           <Route element={<Shell />}>
             <Route index element={<Home />} />
             <Route path="attendance/*" element={<Attendance />} />
-            {state.me.permissions.includes("salary.view") && <Route path="salary" element={<Later what="salary" />} />}
+            {state.me.permissions.includes("salary.view") && <Route path="salary/*" element={<Salary />} />}
             {state.me.permissions.includes("reports.view") && <Route path="reports" element={<Reports />} />}
             <Route path="machines" element={<Machines />} />
             {state.me.permissions.includes("punches.import") && <Route path="machines/upload" element={<Upload />} />}

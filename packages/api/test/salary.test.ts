@@ -217,6 +217,27 @@ describe.skipIf(!existsSync(connFile))("Phase 4: salary through the API (needs d
     expect((await ok("GET", `/salary/employees/${ids.selvi}`)).advances[0].balance).toBe("0.00");
   });
 
+  it("payroll summary: approved runs whole, by month to the paisa; the register carries the company's name", async () => {
+    expect((await ok("GET", `/salary/runs/${ids.run1}/register`)).company).toBe("Sample Textiles");
+    const s = await ok("GET", "/salary/summary?from=2026-11&to=2026-11", undefined, payCookie);
+    expect(s.runs.map((r: any) => r.from)).toEqual(["2026-11-02", "2026-11-09", "2026-11-16"]);
+    const paise = (x: string) => Math.round(Number(x) * 100);
+    expect(s.months).toHaveLength(1);                                                    // all three weeks lie inside November
+    expect(paise(s.months[0].net)).toBe(s.runs.reduce((a: number, r: any) => a + paise(r.net), 0));
+    expect((await ok("GET", "/salary/summary?from=2026-12&to=2026-12")).runs).toEqual([]);
+    expect(await code("GET", "/salary/summary?from=2026-12&to=2026-11")).toBe("validation_failed");
+    expect(await code("GET", "/salary/summary?from=2026-11&to=2026-11", undefined, hrCookie)).toBe("not_allowed");
+  });
+
+  it("payroll file layout: saved in order with HR's names; unknown and repeated columns refused", async () => {
+    expect((await ok("GET", "/salary/file-layout")).columns).toBeNull();
+    const columns = [{ key: "net", label: "Amount" }, { key: "code", label: "" }, { key: "c:basic", label: "Wage" }];
+    await ok("PUT", "/salary/file-layout", { columns }, payCookie);
+    expect((await ok("GET", "/salary/file-layout")).columns).toEqual(columns);
+    expect(await code("PUT", "/salary/file-layout", { columns: [{ key: "password" }] })).toBe("validation_failed");
+    expect(await code("PUT", "/salary/file-layout", { columns: [{ key: "net" }, { key: "net" }] })).toBe("validation_failed");
+  });
+
   it("changing pay group from weekly to monthly: days already paid weekly are not paid again", async () => {
     ids.monthly = (await ok("POST", "/settings/pay-groups", { name: "Monthly staff", frequency: "monthly" })).id;
     await ok("PATCH", `/employees/${ids.selvi}`, { payGroupId: ids.monthly });

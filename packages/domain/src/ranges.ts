@@ -1,6 +1,6 @@
 /** Date ranges for "Read now", "Upload file" and reports. Days are calendar dates "YYYY-MM-DD", inclusive. */
 
-export const RANGE_PRESETS = ["all", "today", "this_week", "last_week", "this_month", "last_month", "custom"] as const;
+export const RANGE_PRESETS = ["all", "today", "this_week", "last_week", "this_month", "last_month", "pay_period", "custom"] as const;
 export type RangePreset = (typeof RANGE_PRESETS)[number];
 export interface DayRange { from: string; to: string }
 
@@ -17,9 +17,9 @@ export function isDay(s: unknown): s is string {
 /**
  * @param today     the PC's local date, "YYYY-MM-DD"
  * @param weekStart 1 = Monday (default) ... 7 = Sunday
- * @returns null for "all" (everything in the file); custom ranges are checked by the caller with isDay
+ * @returns null for "all" (everything in the file); custom ranges are checked by the caller with isDay, and the pay period comes from periodFor
  */
-export function presetRange(preset: Exclude<RangePreset, "custom">, today: string, weekStart = 1): DayRange | null {
+export function presetRange(preset: Exclude<RangePreset, "custom" | "pay_period">, today: string, weekStart = 1): DayRange | null {
   const t = parse(today);
   const dow = t.getUTCDay() === 0 ? 7 : t.getUTCDay();
   const weekFrom = addDays(today, -((dow - weekStart + 7) % 7));

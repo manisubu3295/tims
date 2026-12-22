@@ -7,8 +7,8 @@ import { day, num, wallClock } from "../format";
 
 type Step = "choose" | "columns" | "check" | "done";
 type Tabular = Extract<Inspect, { profile: null }>;
-type RangePreset = "all" | "today" | "this_week" | "last_week" | "this_month" | "last_month" | "custom";
-const PRESETS: RangePreset[] = ["all", "today", "this_week", "last_week", "this_month", "last_month", "custom"];
+type RangePreset = "all" | "today" | "this_week" | "last_week" | "this_month" | "last_month" | "pay_period" | "custom";
+const PRESETS: RangePreset[] = ["all", "today", "this_week", "last_week", "this_month", "last_month", "pay_period", "custom"];
 const ACCEPT = ".csv,.txt,.dat,.xlsx,.xlsm,.mdb,.accdb,.sql";
 
 /** Upload file: choose file, match columns, check (50 sample rows), import, open the report. */

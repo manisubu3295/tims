@@ -16,7 +16,7 @@ export type AuditAction =
   | "leave.entered" | "leave.removed" | "period.locked" | "period.reopened"
   | "salary.run_created" | "salary.run_approved" | "salary.run_reopened" | "salary.run_discarded" | "salary.weekly_ot"
   | "salary.one_off_added" | "salary.one_off_removed" | "salary.pieces_entered" | "salary.advance_skip" | "salary.paid" | "salary.unpaid"
-  | "salary.field_added" | "salary.component_saved" | "salary.structure_saved" | "salary.employee_set" | "salary.advance_added" | "salary.advance_changed";
+  | "salary.field_added" | "salary.component_saved" | "salary.structure_saved" | "salary.employee_set" | "salary.layout_saved" | "salary.advance_added" | "salary.advance_changed";
 
 export interface Actor { id: string | null; username: string | null }
 

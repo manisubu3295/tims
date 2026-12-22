@@ -10,7 +10,7 @@ import {
   ConnectorError, inspectIsolated, mappingProblems, parseIsolated, MAX_FILE_BYTES,
   type InspectResult, type Mapping, type ParseResult, type ParsedMachine, type ParsedPunch, type ReadOptions,
 } from "@tims/connectors";
-import { canImport, coverage, inRange, isDay, isMissingName, presetRange, punchesAfterLeaving, DEFAULT_TENANT_ID, RANGE_PRESETS, type DayRange } from "@tims/domain";
+import { canImport, coverage, inRange, isDay, periodFor, isMissingName, presetRange, punchesAfterLeaving, DEFAULT_TENANT_ID, RANGE_PRESETS, type DayRange } from "@tims/domain";
 import { PG_POOL, UPLOAD_DIR } from "../tokens";
 import { AppError, parse } from "../errors";
 import { auditSql } from "../audit.service";
@@ -210,7 +210,11 @@ export class UploadsService {
     return r;
   }
 
-  private range(b: PrepareBodyT): DayRange | null {
+  private async range(b: PrepareBodyT): Promise<DayRange | null> {
+    if (b.range.preset === "pay_period") {
+      const groups = await this.timesheet.payGroups();
+      return periodFor(groups.find((g) => g.isDefault) ?? groups[0]!, localToday());
+    }
     if (b.range.preset !== "custom") return presetRange(b.range.preset, localToday());
     const { from, to } = b.range;
     if (!isDay(from) || !isDay(to) || from > to) throw new AppError("validation_failed", 400, [{ field: "range", problem: "invalid_range" }]);
@@ -262,7 +266,7 @@ export class UploadsService {
       if (probs.length) throw new AppError("mapping_invalid", 422, probs);
     }
     const parsed = await this.parsed(upload, o);
-    const range = this.range(b);
+    const range = await this.range(b);
     const machines = await this.resolveMachines(q, source, parsed.machines, b.machines);
     const byKey = new Map(machines.map((x) => [x.m.key, x.res]));
     const ownerOf = new Map<string, string>();

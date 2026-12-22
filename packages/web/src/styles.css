@@ -104,7 +104,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn.quiet:hover { border-color: var(--ink); background: transparent; }
 .btn.danger { background: transparent; color: var(--danger); border-color: var(--border); }
 .btn.danger:hover { border-color: var(--danger); }
-.btn.link { background: none; border: none; padding: 0; min-height: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-weight: 400; }
+.btn.link { background: none; border: none; padding: 0; min-height: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-weight: 400; text-align: start; justify-content: flex-start; }
 .actions { display: flex; gap: var(--s3); flex-wrap: wrap; align-items: center; }
 
 /* ---------- Forms ---------- */
@@ -354,3 +354,16 @@ ul.checklist { list-style: none; padding: 0; margin: 0; border-top: var(--hair);
 .print-page tr { break-inside: avoid; }
 .print-page footer { margin-top: 4mm; font-size: 8pt; color: #444; }
 @media screen { .print-page { max-width: 1100px; margin: 0 auto; padding: var(--s6) var(--s5); } }
+
+/* ---- salary ---- */
+.pay-line { display: flex; justify-content: space-between; gap: var(--s4); width: 100%; font-variant-numeric: tabular-nums; }
+.working code, .history code, .field textarea { font-family: ui-monospace, Consolas, monospace; font-size: 0.8125rem; overflow-wrap: anywhere; }
+.field textarea { width: 100%; padding: var(--s2) var(--s3); border: var(--hair); border-radius: var(--radius); }
+.payslip { break-inside: avoid; border: 0.5pt solid #999; padding: 5mm; margin-bottom: 6mm; font-size: 9pt; }
+.payslip header { margin-bottom: 3mm; }
+.payslip-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; margin: 3mm 0; align-items: start; }
+.payslip table { width: 100%; }
+.payslip-net { font-size: 11pt; }
+.payslip-sign { margin-top: 10mm; text-align: right; }
+.register-print td:last-child { min-width: 32mm; height: 9mm; }
+@media (max-width: 640px) { .payslip-sides { grid-template-columns: 1fr; } }

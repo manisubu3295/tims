@@ -24,6 +24,12 @@ export function instant(s: string | null | undefined, locale: string): string {
 
 export function num(n: number, locale: string): string { return n.toLocaleString(locale); }
 
+/** Decimal text as rupees with Indian grouping. The browser formats the text itself, so no paisa is lost to floating point. */
+export function money(s: string | null | undefined, locale: string): string {
+  if (s === null || s === undefined || s === "") return "";
+  return new Intl.NumberFormat(locale, { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(s as unknown as number);
+}
+
 export function today(): string { return new Date().toLocaleDateString("sv-SE"); }
 
 /** Minutes as "8:05" for tables (hours:minutes, as attendance registers write it). */

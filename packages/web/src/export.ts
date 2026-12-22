@@ -14,15 +14,19 @@ export function show(v: Cell, kind: Column["kind"]): string {
   return String(v);
 }
 
+/** Money arrives as decimal text; in a number column it is still a number for Excel. */
+const DECIMAL = /^-?\d{1,15}(\.\d+)?$/;
+
 export function toCsv(t: Table): Blob {
-  const esc = (v: Cell) => {
+  const esc = (v: Cell, kind?: Column["kind"]) => {
     if (v === null || v === undefined) return "";
     const s = String(v);
+    if (DECIMAL.test(s) && kind === "number") return s;
     // a leading = + - @ would run as a formula in Excel: keep it text
     const safe = /^[=+\-@\t\r]/.test(s) && typeof v !== "number" ? `'${s}` : s;
     return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
-  const lines = [t.columns.map((c) => esc(c.label)).join(","), ...t.rows.map((r) => r.map((v, i) => esc(t.columns[i]?.kind === "hours" ? show(v, "hours") : v)).join(","))];
+  const lines = [t.columns.map((c) => esc(c.label)).join(","), ...t.rows.map((r) => r.map((v, i) => esc(t.columns[i]?.kind === "hours" ? show(v, "hours") : v, t.columns[i]?.kind)).join(","))];
   return new Blob(["\uFEFF" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
 }
 
@@ -38,6 +42,7 @@ export function toXlsx(t: Table): Blob {
     if (v === null || v === undefined || v === "") return "";
     const hours = ri > 3 && t.columns[ci]?.kind === "hours";
     if (typeof v === "number" && Number.isFinite(v)) return hours ? `<c r="${ref}" s="2"><v>${v / 1440}</v></c>` : `<c r="${ref}"><v>${v}</v></c>`;
+    if (ri > 3 && t.columns[ci]?.kind === "number" && DECIMAL.test(String(v))) return `<c r="${ref}"><v>${v}</v></c>`;
     return `<c r="${ref}" t="inlineStr"${ri === 0 || ri === 3 ? ' s="1"' : ""}><is><t xml:space="preserve">${xml(String(v))}</t></is></c>`;
   }).join("")}</row>`).join("");
   const widths = t.columns.map((c, i) => Math.min(40, Math.max(c.label.length, ...t.rows.slice(0, 500).map((r) => show(r[i] ?? null, c.kind).length)) + 2));

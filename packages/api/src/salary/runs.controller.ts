@@ -74,8 +74,8 @@ export class SalaryRunsController {
     const run = await this.salary.run(this.pool, id);
     const r = await this.pool.query(`SELECT ${SLIP}, ${iso("e.joined_on")} "joinedOn" FROM payslip p JOIN employee e ON e.id = p.employee_id
       WHERE p.run_id = $1 AND ($2::uuid IS NULL OR p.employee_id = $2) ORDER BY lower(e.code)`, [id, q.employeeId ?? null]);
-    const company = await this.pool.query("SELECT name FROM tenant WHERE id = $1", [DEFAULT_TENANT_ID]);
-    return { company: company.rows[0].name, run, totals: await this.salary.totals(this.pool, id), payslips: r.rows };
+    const company = await this.pool.query("SELECT name FROM company WHERE tenant_id = $1 ORDER BY created_at LIMIT 1", [DEFAULT_TENANT_ID]);
+    return { company: company.rows[0]?.name ?? "", run, totals: await this.salary.totals(this.pool, id), payslips: r.rows };
   }
 
   @Post("runs/:id/recalculate") @Needs("salary.run") @HttpCode(200)

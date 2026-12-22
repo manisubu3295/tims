@@ -3,6 +3,7 @@
 import { app, BrowserWindow, session, shell, Menu } from "electron";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { handlePdf } from "./pdf";
 
 const brand = loadJson<{ productName: string; colors: { ink: string } }>(
   [join(process.resourcesPath ?? "", "brand.json"), join(__dirname, "..", "..", "..", "config", "brand.json")],
@@ -56,7 +57,7 @@ function createWindow() {
     width: 1280, height: 820, minWidth: 360, minHeight: 560, show: false, backgroundColor: "#FFFFFF",
     title: brand.productName, autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
-      devTools: !app.isPackaged, spellcheck: false },
+      devTools: !app.isPackaged, spellcheck: false, preload: join(__dirname, "preload.js") },
   });
   win.once("ready-to-show", () => win.show());
   win.webContents.on("will-navigate", (e, url) => { if (!isOurs(url) && !url.startsWith("data:")) e.preventDefault(); });
@@ -79,6 +80,7 @@ if (!app.requestSingleInstanceLock()) {
     s.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !(isOurs(d.url) || d.url.startsWith("data:") || d.url.startsWith("devtools:")) }));
     s.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === "clipboard-sanitized-write"));
     app.on("web-contents-created", (_e, wc) => wc.on("will-attach-webview", (ev) => ev.preventDefault()));
+    handlePdf(ORIGIN);
     createWindow();
   });
   app.on("window-all-closed", () => app.quit()); // reading continues in the background service

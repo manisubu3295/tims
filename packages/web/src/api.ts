@@ -190,7 +190,26 @@ export interface Rules {
 }
 export interface LeaveType { id: string; name: string; paid: boolean; halfAllowed: boolean; yearlyDays: number | null; active: boolean }
 export interface Holiday { id: string; day: string; name: string; site: string | null }
-export interface PayGroup { id: string; name: string; frequency: "weekly" | "monthly"; weekStart: number; monthStart: number; isDefault: boolean }
+export type Frequency = "weekly" | "biweekly" | "semi_monthly" | "monthly" | "custom";
+export interface PayGroup { id: string; name: string; frequency: Frequency; weekStart: number; monthStart: number; isDefault: boolean;
+  anchor: string | null; payDayOffset: number; customPeriods: { from: string; to: string }[] }
+
+/* ---------- Phase 4: salary. Money is always decimal text, never a JavaScript number. ---------- */
+
+export interface SalaryPeriod { lockId: string; from: string; to: string; payDay: string; runId: string | null; status: "draft" | "approved" | null; net: string; employees: number; paid: number }
+export interface SalaryRun { id: string; payGroup: string; from: string; to: string; payDay: string; status: "draft" | "approved"; weeklyOtApproved: boolean }
+export interface RunTotals { employees: number; gross: string; deductions: string; net: string; blocked: number; warned: number; paid: number }
+export interface RunDetail { run: SalaryRun; totals: RunTotals; history: { at: string; byName: string; reason: string }[]; weeklyOtPeople: number }
+export interface Working { from: string; to: string; formula: string; values: Record<string, string>; result: string }
+export interface PayLine { kind: "component" | "one_off" | "advance" | "adjustment"; code: string; name: string; type: "earning" | "deduction" | "info"; amount: string; show: boolean; working: Working[]; note?: string | null }
+export interface SalaryIssue { code: string; detail?: Record<string, string> }
+export interface Payslip { id: string; employeeId: string; code: string; name: string; department: string | null; gross: string; deductions: string; net: string; blocking: number; warnings: number;
+  paidOn: string | null; paidMethod: string | null; result: { lines: PayLine[]; facts: Record<string, string>; issues: SalaryIssue[] } }
+export interface PayslipPage { total: number; page: number; pageSize: number; payslips: Payslip[] }
+export interface Register { company: string; run: SalaryRun; totals: RunTotals; payslips: Payslip[] }
+export interface SalaryComponent { id: string; code: string; name: string; type: string; preset: string; presetOf: string | null; formula: string; value: string | null; rounding: string; timing: string; showOnPayslip: boolean; active: boolean; sample: boolean }
+export interface SalaryStructure { id: string; name: string; dayBasis: string; fixedDays: string; hoursPerDay: string; paidWeeklyOff: boolean; paidHoliday: boolean; otRateNormal: string; otRateOff: string; otRateHoliday: string; active: boolean; employees: number; componentIds: string[] }
+export interface SalarySetup { components: SalaryComponent[]; structures: SalaryStructure[]; fields: { id: string; code: string; name: string }[]; variables: { time: string[]; fixed: string[] } }
 export interface PeriodRow { from: string; to: string; lock: { id: string; lockedAt: string; byName: string; overrideReason: string | null } | null }
 export interface PeriodCheck {
   from: string; to: string; employees: number; exceptions: number; waitingDays: number; otToApprove: number; locked: boolean; lockId: string | null;

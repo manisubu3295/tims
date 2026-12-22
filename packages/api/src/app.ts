@@ -28,6 +28,7 @@ import { TimesheetSettingsController } from "./timesheet/settings.controller";
 import { ReportsController } from "./timesheet/reports.controller";
 import { SalaryService } from "./salary/salary.service";
 import { SalaryRunsController } from "./salary/runs.controller";
+import { SalarySummaryController } from "./salary/summary.controller";
 import { SalarySetupController } from "./salary/setup.controller";
 
 export const API_PREFIX = "api/v1";
@@ -53,7 +54,7 @@ class AppModule {
       controllers: [HealthController, AuthController, SetupController, UsersController, AuditController,
         UploadsController, SourcesController, MachinesController, ImportsController, EmployeesController, EnrolmentsController, PunchesController,
         TimesheetController, CorrectionsController, LeaveController, PeriodsController, TimesheetSettingsController, ReportsController,
-        SalaryRunsController, SalarySetupController],
+        SalarySummaryController, SalaryRunsController, SalarySetupController],
       providers: [
         AuditService, SessionService, UploadsService, TimesheetService, SalaryService,
         { provide: UPLOAD_DIR, useValue: uploadDir },

@@ -65,10 +65,11 @@ export function buildTable(r: Report, t: T, loc: string): Table {
 const LEGEND_KEYS: DayStatus[] = ["present", "half_day", "absent", "leave", "weekly_off", "holiday", "exception", "waiting"];
 
 /** Default range for each report. */
-function defaultRange(kind: ReportKind): { from: string; to: string } {
+function defaultRange(kind: ReportKind, period: { from: string; to: string } | null): { from: string; to: string } {
   const d = today();
   if (kind === "daily") return { from: d, to: d };
-  if (kind === "weekly") return { from: monday(addDays(d, -7)), to: addDays(monday(addDays(d, -7)), 6) };
+  if (kind !== "muster" && period) return { from: period.from, to: period.to };
+  if (kind === "weekly") return { from: monday(d), to: addDays(monday(d), 6) };
   const lastMonth = monthStart(addDays(monthStart(d), -1));
   return { from: lastMonth, to: monthEnd(lastMonth) };
 }
@@ -82,7 +83,10 @@ export function Reports() {
   const loc = LOCALE[lang];
   const [params, setParams] = useSearchParams();
   const kind = (REPORT_KINDS as readonly string[]).includes(params.get("kind") ?? "") ? params.get("kind") as ReportKind : "muster";
-  const dr = defaultRange(kind);
+  // undefined: still asking; null: no pay period today, or this user may not see periods
+  const [period, setPeriod] = useState<{ from: string; to: string } | null | undefined>(undefined);
+  useEffect(() => { api<{ current: { from: string; to: string } | null }>("GET", "/periods").then((r) => setPeriod(r.current)).catch(() => setPeriod(null)); }, []);
+  const dr = defaultRange(kind, period ?? null);
   const from = params.get("from") ?? dr.from;
   const to = kind === "daily" ? from : params.get("to") ?? dr.to;
   const employeeId = params.get("employeeId");
@@ -94,9 +98,9 @@ export function Reports() {
 
   useEffect(() => {
     setReport(null); setError(null);
-    if (kind === "employee" && !employeeId) return;
+    if (period === undefined || (kind === "employee" && !employeeId)) return;
     api<Report>("GET", `/reports/${kind}?${new URLSearchParams({ from, to, ...(employeeId ? { employeeId } : {}) })}`).then(setReport).catch(setError);
-  }, [kind, from, to, employeeId]);
+  }, [kind, from, to, employeeId, period]);
   const table = useMemo(() => (report ? buildTable(report, t, loc) : null), [report, t, loc]);
   const base = table ? `${table.title} ${from}${to !== from ? ` ${to}` : ""}` : "";
 
