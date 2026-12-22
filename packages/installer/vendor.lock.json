@@ -1,0 +1,21 @@
+{
+  "_note": "Third-party binaries bundled into Setup.exe. Downloaded by scripts/fetch-vendor.mjs into vendor/ (git-ignored) and checked against these hashes. Hashes for PostgreSQL and WinSW were recorded from the first download on 2026-12-22; Node is checked against the official SHASUMS256.txt.",
+  "postgresql": {
+    "version": "19.0-1",
+    "url": "https://get.enterprisedb.com/postgresql/postgresql-19.0-1-windows-x64-binaries.zip",
+    "sha256": "bc397f1e58f018e364262074c2e9d960f6169e7436892dbe6e73313d1bb201ff",
+    "license": "PostgreSQL License"
+  },
+  "winsw": {
+    "version": "2.12.0",
+    "url": "https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe",
+    "sha256": "05b82d46ad331cc16bdc00de5c6332c1ef818df8ceefcd49c726553209b3a0da",
+    "license": "MIT"
+  },
+  "node": {
+    "version": "26.15.1",
+    "url": "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip",
+    "shasums": "https://nodejs.org/dist/v26.15.1/SHASUMS256.txt",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "tims",
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "engines": { "node": ">=26" },
+  "scripts": {
+    "build": "pnpm -r --filter=!@tims/installer run build",
+    "test": "pnpm -r run test",
+    "typecheck": "tsc -b packages/domain packages/db packages/api",
+    "dev:db": "node packages/installer/scripts/dev-db.mjs",
+    "dev:api": "pnpm --filter @tims/api run dev",
+    "dev:web": "pnpm --filter @tims/web run dev",
+    "installer": "pnpm --filter @tims/installer run build"
+  }
+}

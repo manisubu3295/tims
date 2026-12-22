@@ -28,3 +28,8 @@ spikes/phase0/results/*.csv
 *.pem
 *.key
 private-key*
+
+# Installer vendor binaries (fetched + hash-checked)
+packages/installer/vendor/
+packages/installer/output/
+.dev/

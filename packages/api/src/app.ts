@@ -1,0 +1,96 @@
+import "reflect-metadata";
+import { Controller, Get, Inject, Module, type DynamicModule } from "@nestjs/common";
+import { APP_FILTER, APP_GUARD, NestFactory } from "@nestjs/core";
+import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
+import fastifyCookie from "@fastify/cookie";
+import fastifyStatic from "@fastify/static";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Pool } from "pg";
+import { DbModule } from "./db.module";
+import { PG_POOL } from "./tokens";
+import { ErrorFilter } from "./errors";
+import { AuditService } from "./audit.service";
+import { AuthGuard, Public } from "./auth/guard";
+import { SessionService } from "./auth/session";
+import { AuthController } from "./auth/auth.controller";
+import { SetupController } from "./setup.controller";
+import { AuditController, UsersController } from "./users.controller";
+
+export const API_PREFIX = "api/v1";
+const VERSION: string = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8")).version;
+
+@Controller("health")
+class HealthController {
+  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  @Public() @Get()
+  async health() {
+    let db = "ok";
+    try { await this.pool.query("SELECT 1"); } catch { db = "unavailable"; }
+    return { ok: db === "ok", version: VERSION, db };
+  }
+}
+
+@Module({})
+class AppModule {
+  static with(pool: Pool): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [DbModule.forPool(pool)],
+      controllers: [HealthController, AuthController, SetupController, UsersController, AuditController],
+      providers: [
+        AuditService, SessionService,
+        { provide: APP_GUARD, useClass: AuthGuard },
+        { provide: APP_FILTER, useClass: ErrorFilter },
+      ],
+    };
+  }
+}
+
+export interface CreateAppOptions { pool: Pool; webDir: string | null; port: number; quiet?: boolean }
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+export async function createApp(o: CreateAppOptions): Promise<NestFastifyApplication> {
+  const adapter = new FastifyAdapter({ bodyLimit: 1024 * 1024, trustProxy: false });
+  const app = await NestFactory.create<NestFastifyApplication>(AppModule.with(o.pool), adapter,
+    { logger: o.quiet ? false : ["error", "warn"] });
+  app.setGlobalPrefix(API_PREFIX);
+  const f = app.getHttpAdapter().getInstance();
+  await f.register(fastifyCookie);
+
+  // Only answer requests addressed to this PC (blocks DNS-rebinding from web pages).
+  const allowedHosts = new Set([`127.0.0.1:${o.port}`, `localhost:${o.port}`, `[::1]:${o.port}`]);
+  f.addHook("onRequest", async (req, reply) => {
+    if (o.port !== 0 && !allowedHosts.has(String(req.headers.host))) {
+      return reply.status(421).send({ error: { code: "wrong_host" } });
+    }
+    // Cross-site request protection: state-changing API calls must carry our header,
+    // which a page on another site cannot add without a CORS pre-flight (and CORS is off).
+    if (req.url.startsWith(`/${API_PREFIX}/`) && !SAFE_METHODS.has(req.method) && req.headers["x-tims-request"] !== "1") {
+      return reply.status(403).send({ error: { code: "missing_request_header" } });
+    }
+  });
+  f.addHook("onSend", async (req, reply, payload) => {
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Referrer-Policy", "no-referrer");
+    reply.header("X-Frame-Options", "DENY");
+    reply.header("Content-Security-Policy",
+      "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    if (req.url.startsWith(`/${API_PREFIX}/`)) reply.header("Cache-Control", "no-store");
+    return payload;
+  });
+
+  // The web interface: static files, with index.html for client-side routes.
+  if (o.webDir && existsSync(join(o.webDir, "index.html"))) {
+    await f.register(fastifyStatic, { root: o.webDir, prefix: "/", wildcard: false, index: ["index.html"] });
+    f.setNotFoundHandler((req, reply) => {
+      if (req.method === "GET" && !req.url.startsWith(`/${API_PREFIX}`) && !/\.[a-z0-9]+$/i.test(req.url.split("?")[0]!)) {
+        return reply.type("text/html").sendFile("index.html");
+      }
+      return reply.status(404).send({ error: { code: "not_found" } });
+    });
+  }
+  await app.init();
+  return app;
+}
