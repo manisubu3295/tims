@@ -367,3 +367,5 @@ ul.checklist { list-style: none; padding: 0; margin: 0; border-top: var(--hair);
 .payslip-sign { margin-top: 10mm; text-align: right; }
 .register-print td:last-child { min-width: 32mm; height: 9mm; }
 @media (max-width: 640px) { .payslip-sides { grid-template-columns: 1fr; } table.responsive td.num { text-align: left; } }
+.lead-help + .form { margin-top: var(--s5); }
+@media (min-width: 901px) { td > .actions { flex-wrap: nowrap; } td > .actions .btn { white-space: nowrap; } }

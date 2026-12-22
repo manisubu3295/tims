@@ -25,6 +25,7 @@ const connFile = join(configDir, "connection.json");
 const appCfgFile = join(configDir, "app.json");
 const DB_SERVICE = "TIMS-Database";
 const API_SERVICE = "TIMS-API";
+const READER_SERVICE = "TIMS-Reader";
 
 mkdirSync(logDir, { recursive: true });
 mkdirSync(configDir, { recursive: true });
@@ -67,21 +68,20 @@ function lockDown() {
   run("icacls", [configDir, "/grant", `${SID.users}:(RX)`]);
 }
 
-function writeApiServiceConfig(apiPort) {
+/** Both services run the same installed program files, each in its own process, so one can fail without the other. */
+function writeServiceConfig(id, { name, description, script, env = {} }) {
   const svcDir = join(appDir, "services");
   mkdirSync(svcDir, { recursive: true });
-  cpSync(join(appDir, "winsw", "WinSW-x64.exe"), join(svcDir, `${API_SERVICE}.exe`));
+  cpSync(join(appDir, "winsw", "WinSW-x64.exe"), join(svcDir, `${id}.exe`));
   const xml = `<service>
-  <id>${API_SERVICE}</id>
-  <name>TIMS application</name>
-  <description>TIMS: attendance and salary (local only, http://127.0.0.1:${apiPort})</description>
+  <id>${id}</id>
+  <name>${name}</name>
+  <description>${description}</description>
   <executable>${nodeExe}</executable>
-  <arguments>"${join(appDir, "api", "dist", "main.js")}"</arguments>
+  <arguments>"${join(appDir, "api", "dist", script)}"</arguments>
   <workingdirectory>${join(appDir, "api")}</workingdirectory>
   <env name="TIMS_CONNECTION" value="${connFile}"/>
-  <env name="TIMS_PORT" value="${apiPort}"/>
-  <env name="TIMS_WEB_DIR" value="${join(appDir, "web")}"/>
-  <env name="TIMS_DATA_DIR" value="${dataRoot}"/>
+${Object.entries(env).map(([k, v]) => `  <env name="${k}" value="${v}"/>\n`).join("")}  <env name="TIMS_DATA_DIR" value="${dataRoot}"/>
   <env name="NODE_ENV" value="production"/>
   <startmode>Automatic</startmode>
   <depend>${DB_SERVICE}</depend>
@@ -95,8 +95,8 @@ function writeApiServiceConfig(apiPort) {
   <log mode="roll-by-size"><sizeThreshold>5120</sizeThreshold><keepFiles>5</keepFiles></log>
 </service>
 `;
-  writeFileSync(join(svcDir, `${API_SERVICE}.xml`), xml);
-  return join(svcDir, `${API_SERVICE}.exe`);
+  writeFileSync(join(svcDir, `${id}.xml`), xml);
+  return join(svcDir, `${id}.exe`);
 }
 
 async function main() {
@@ -130,13 +130,22 @@ async function main() {
   }
 
   if (useServices) {
-    const winsw = writeApiServiceConfig(cfg.port);
-    if (serviceExists(API_SERVICE)) { try { run(winsw, ["stop"]); } catch {} try { run(winsw, ["uninstall"]); } catch {} await sleep(1500); }
-    run(winsw, ["install"]);
+    const api = writeServiceConfig(API_SERVICE, { name: "TIMS application", script: "main.js",
+      description: `TIMS: attendance and salary (local only, http://127.0.0.1:${cfg.port})`, env: { TIMS_PORT: cfg.port, TIMS_WEB_DIR: join(appDir, "web") } });
+    // more file threads: a network folder that hangs must not hold up the other sources
+    const reader = writeServiceConfig(READER_SERVICE, { name: "TIMS reader", script: "agent-main.js", description: "TIMS: reads attendance machines' data automatically", env: { UV_THREADPOOL_SIZE: 16 } });
+    // the reader stops first and starts last: the application updates the database before anything reads into it
+    for (const [id, exe] of [[READER_SERVICE, reader], [API_SERVICE, api]]) {
+      if (serviceExists(id)) { try { run(exe, ["stop"]); } catch {} try { run(exe, ["uninstall"]); } catch {} await sleep(1500); }
+    }
+    run(api, ["install"]);
+    run(reader, ["install"]);
     lockDown();
     await startService(API_SERVICE);
     const h = await waitForApi(cfg.port);
     log(`application ready: version ${h.version}, database ${h.db}`);
+    await startService(READER_SERVICE);
+    log("reader ready");
   } else {
     log("no-services mode: database running as a user process; start the API yourself to test");
   }

@@ -18,6 +18,7 @@ import { Salary } from "./pages/Salary";
 import { PrintSummary } from "./pages/SalarySummary";
 import { PrintPayslips, PrintRegister } from "./pages/SalaryPrint";
 import { Settings } from "./pages/Settings";
+import { SystemSetup } from "./pages/Reading";
 import { Machines } from "./pages/Machines";
 import { Upload } from "./pages/Upload";
 import { Attendance } from "./pages/Attendance";
@@ -50,6 +51,7 @@ function App() {
             {state.me.permissions.includes("salary.view") && <Route path="salary/*" element={<Salary />} />}
             {state.me.permissions.includes("reports.view") && <Route path="reports" element={<Reports />} />}
             <Route path="machines" element={<Machines />} />
+            {state.me.permissions.includes("machines.manage") && <Route path="machines/system/:id" element={<SystemSetup />} />}
             {state.me.permissions.includes("punches.import") && <Route path="machines/upload" element={<Upload />} />}
             <Route path="settings/*" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />

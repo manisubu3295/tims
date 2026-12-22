@@ -97,7 +97,7 @@ export interface InspectResponse { upload: { id: string; fileName?: string; size
 export interface SourceRow { id: string; name: string; no: number; machines: number; unlinked: number; lastImport: string | null }
 export interface MachineRow {
   id: string; name: string; serial: string | null; site: string | null; status: "included" | "ignored"; sourceId: string; sourceName: string;
-  punches: number; lastPunch: string | null; vendorKeys: string[] | null; pairing: "first_last" | "alternate" | "direction"; completeUntil: string | null;
+  punches: number; lastPunch: string | null; vendorKeys: string[] | null; pairing: "first_last" | "alternate" | "direction"; completeUntil: string | null; reviewed: boolean;
 }
 export type MachineChoice = { machineId: string } | { newName: string } | { ignore: true };
 export interface Preview {

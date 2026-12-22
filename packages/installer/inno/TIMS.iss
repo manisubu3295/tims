@@ -105,7 +105,8 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   rc: Integer;
 begin
-  // Upgrade: stop the application service so its files can be replaced. The database keeps running.
+  // Upgrade: stop the reader and the application so their files can be replaced. The database keeps running.
+  Exec(ExpandConstant('{sys}\sc.exe'), 'stop TIMS-Reader', '', SW_HIDE, ewWaitUntilTerminated, rc);
   Exec(ExpandConstant('{sys}\sc.exe'), 'stop TIMS-API', '', SW_HIDE, ewWaitUntilTerminated, rc);
   Sleep(3000);
   Result := '';

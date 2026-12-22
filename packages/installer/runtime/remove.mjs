@@ -8,9 +8,11 @@ const appDir = process.argv[process.argv.indexOf("--app") + 1];
 const run = (exe, a) => { try { return execFileSync(exe, a, { stdio: "pipe", encoding: "utf8", windowsHide: true }); } catch (e) { return String(e.stdout ?? ""); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const winsw = join(appDir, "services", "TIMS-API.exe");
-if (existsSync(winsw)) { run(winsw, ["stop"]); run(winsw, ["uninstall"]); }
-else { run("sc.exe", ["stop", "TIMS-API"]); run("sc.exe", ["delete", "TIMS-API"]); }
+for (const id of ["TIMS-Reader", "TIMS-API"]) {
+  const winsw = join(appDir, "services", `${id}.exe`);
+  if (existsSync(winsw)) { run(winsw, ["stop"]); run(winsw, ["uninstall"]); }
+  else { run("sc.exe", ["stop", id]); run("sc.exe", ["delete", id]); }
+}
 
 run("sc.exe", ["stop", "TIMS-Database"]);
 for (let i = 0; i < 30 && /RUNNING|STOP_PENDING/.test(run("sc.exe", ["query", "TIMS-Database"])); i++) await sleep(1000);
