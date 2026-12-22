@@ -1,0 +1,30 @@
+# Client / vendor data: never commit
+*.mdb
+*.accdb
+*.ldb
+*.laccdb
+*.bak
+*.sql
+!packages/db/migrations/**/*.sql
+client-data/
+
+# Build / deps
+node_modules/
+dist/
+out/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# Runtime
+*.log
+logs/
+.env
+.env.*
+spikes/phase0/.work/
+spikes/phase0/results/*.csv
+
+# Licensing secrets: never commit
+*.pem
+*.key
+private-key*
