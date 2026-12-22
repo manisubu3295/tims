@@ -1,12 +1,12 @@
 // Invented sample data with the same faults as the real eSSL file (see docs/SPEC.md "What the real eSSL file showed").
 // No real names, codes or punches. Deterministic (seeded), so tests can rely on exact counts.
 //   node tools/sample-data/generate.mjs <outDir>
-// Writes: essl-etimetracklite.mdb, zkteco-att2000.mdb, essl-export.csv, zk-attlog.dat, punches.xlsx, expected.json
+// Writes: essl-etimetracklite.mdb, zkteco-att2000.mdb, essl-export.csv, zk-attlog.dat, punches.xlsx, cells.xlsx, cells-1904.xlsx, expected.json
 import { mkdirSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
+import { writeXlsx } from "./xlsx-writer.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = resolve(process.argv[2] ?? join(here, "out"));
@@ -157,19 +157,28 @@ writeFileSync(join(outDir, "essl-export.csv"), "\uFEFF" + csv.join("\r\n") + "\r
 const dat = zkPunches.map(([uid, t]) => `${String(zkUsers.find((u) => u.userId === uid).badge).padStart(9)}\t${t}\t1\t0\t1\t0`);
 writeFileSync(join(outDir, "zk-attlog.dat"), dat.join("\r\n") + "\r\n");
 
-// Excel: separate date (real Excel date) and time (text) columns
-const require = createRequire(import.meta.url);
-const ExcelJS = require(resolve(here, "..", "..", "packages", "connectors", "node_modules", "exceljs"));
-const wb = new ExcelJS.Workbook();
-const ws = wb.addWorksheet("Punches");
-ws.addRow(["Card No", "Name", "Date", "Time"]);
+// Excel: separate date (real Excel date cell, dd/mm/yyyy) and time (text) columns
 const xlsxRows = punches.filter((p) => p.device === 16 && p.at >= at(2026, 11, 24) && p.at < at(2026, 11, 29)).sort((a, b) => a.at - b.at);
-for (const p of xlsxRows) {
-  ws.addRow([Number(p.user), empByDevice.get(p.user)?.name ?? "", at(p.at.getUTCFullYear(), p.at.getUTCMonth() + 1, p.at.getUTCDate()),
-    `${pad(p.at.getUTCHours())}:${pad(p.at.getUTCMinutes())}:${pad(p.at.getUTCSeconds())}`]);
+writeFileSync(join(outDir, "punches.xlsx"), writeXlsx([{ name: "Punches", rows: [["Card No", "Name", "Date", "Time"],
+  ...xlsxRows.map((p) => [Number(p.user), empByDevice.get(p.user)?.name ?? "", { date: at(p.at.getUTCFullYear(), p.at.getUTCMonth() + 1, p.at.getUTCDate()), fmt: "dd/mm/yyyy" },
+    `${pad(p.at.getUTCHours())}:${pad(p.at.getUTCMinutes())}:${pad(p.at.getUTCSeconds())}`])] }]));
+
+// Excel with every cell form the reader must handle (1900 and 1904 date systems)
+for (const date1904 of [false, true]) {
+  const d = (y, m, dd, h = 0, mi = 0, s = 0) => new Date(Date.UTC(y, m - 1, dd, h, mi, s));
+  writeFileSync(join(outDir, date1904 ? "cells-1904.xlsx" : "cells.xlsx"), writeXlsx([
+    { name: "Empty first", rows: [] },
+    { name: "Data", rows: [
+      ["Card No", { rich: ["Na", "me"] }, "When", null, "Tamil"],
+      [7, "Selvi & <Co> \"x\"", { date: d(2026, 11, 24, 8, 10, 6), fmt: "dd/mm/yyyy hh:mm:ss" }, null, "செல்வி"],
+      [0.1, true, { date: d(2026, 11, 24), fmt: "d-mmm-yy" }],
+      [{ formula: "A2*2", result: 14 }, { formula: "B2&\"!\"", result: "Selvi!" }, { time: "18:37:00", fmt: "h:mm AM/PM" }],
+      [12345678901, { inline: "  inline text  " }, { date: d(2026, 2, 28, 23, 59, 59), fmt: "[$-409]yyyy-mm-dd hh:mm:ss;@" }],
+      [{ number: 3.5, fmt: '0.00" hrs"' }, { error: "#N/A" }, { date: d(2026, 12, 1), fmt: 22 }],
+      [{ time: "08:05:00" }, "_x000D_ kept", { date: d(2026, 12, 1, 9, 0, 0), fmt: "[Red]dd/mm/yy hh:mm" }],
+    ] },
+  ], { date1904 }));
 }
-ws.getColumn(3).numFmt = "dd/mm/yyyy";
-await wb.xlsx.writeFile(join(outDir, "punches.xlsx"));
 
 makeMdb(esslSpec, "essl-etimetracklite.mdb");
 makeMdb(zkSpec, "zkteco-att2000.mdb");

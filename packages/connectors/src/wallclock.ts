@@ -4,7 +4,7 @@ const p2 = (n: number) => String(n).padStart(2, "0");
 export const YEAR_MIN = 2000;
 
 /**
- * Access and Excel store no time zone. mdb-reader and exceljs return a JS Date whose UTC fields hold
+ * Access and Excel store no time zone. mdb-reader returns a JS Date whose UTC fields hold
  * the stored value. Read the UTC fields and never convert: 08:12:44 stays 08:12:44 on any PC time zone.
  */
 export function dateToWallClock(d: unknown): WallClock | null {

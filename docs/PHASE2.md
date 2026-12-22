@@ -86,12 +86,7 @@ Add to the end-of-project admin list:
 
 267 MIT, 18 ISC, 7 BlueOak-1.0.0, 6 BSD-3-Clause, 5 Apache-2.0, and a few MIT+Zlib, 0BSD, Unlicense and MIT/X11. `jszip` is "MIT OR GPL-3.0"; we use it under MIT.
 
-**Open item: `buffers` 0.1.1 has no licence.**
-
-- It comes in through `exceljs` → `unzipper` → `binary` → `buffers`, and is used to open `.xlsx` files.
-- Its package states no licence, and its source repository is gone (404), so it can't be confirmed.
-- **Recommended fix:** replace `exceljs` with a small `.xlsx` reader of our own on top of `fflate` (MIT, no dependencies). It reads cell values and dates only. This also removes the deprecated packages in decision 24.
-- Until then, Setup.exe ships a package with no stated licence. Don't distribute this build commercially.
+**Resolved after the Phase 2 report:** `buffers` 0.1.1, which came in through `exceljs`, had no licence. With your approval, `exceljs` was replaced by our own `.xlsx` reader built on `fflate` (MIT). See decision 40.
 
 ## Known limits in this phase
 
@@ -99,6 +94,5 @@ Add to the end-of-project admin list:
 - **Comparison report:** the eSSL `AttendanceLogs` table isn't read yet; the comparison report comes in Phase 3.
 - **Database connectors:** `.sql` and `.bak` files, and live database connections, arrive in Phase 6.
 - **Old Excel:** `.xls` isn't supported. Users are asked to save it as `.xlsx` or CSV.
-- **Excel dependencies:** `exceljs` brings deprecated helper packages (decision 24). They're used only for writing, which TIMS doesn't do.
 - **Memory:** the file reader can use up to 1 GB of memory while reading a very large file. This adds to the Phase 1 memory concern; to be measured in Phase 7.
 - **Tamil text:** the new Tamil strings still need a native speaker's review (Phase 7).

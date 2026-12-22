@@ -4,13 +4,15 @@
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -b",
     "test": "tsc -b && vitest run"
   },
   "dependencies": {
-    "exceljs": "^4.4.0",
+    "fflate": "^0.8.4",
     "mdb-reader": "^4.0.0"
   },
   "devDependencies": {
