@@ -47,36 +47,66 @@ export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "PATCH" 
 }
 
 export interface Me {
-  id: string; username: string; displayName: string; role: "admin" | "hr" | "viewer";
+  id: string; username: string; displayName: string; role: "admin" | "hr" | "supervisor" | "viewer";
   salaryAccess: boolean; language: "en" | "ta"; mustChangePassword: boolean; permissions: string[];
 }
 export interface UserRow {
-  id: string; username: string; displayName: string; role: "admin" | "hr" | "viewer"; salaryAccess: boolean;
+  id: string; username: string; displayName: string; role: "admin" | "hr" | "supervisor" | "viewer"; salaryAccess: boolean;
   language: "en" | "ta"; mustChangePassword: boolean; disabledAt: string | null; lockedUntil: string | null;
   lastLoginAt: string | null; createdAt: string;
 }
 export interface AuditRow { id: number; at: string; username: string | null; action: string; entity: string | null; detail: Record<string, unknown> }
 
+/** File endings for a file picker. Phones and tablets grey out endings they do not know, such as .mdb,
+ *  so there every file can be chosen; the server checks what is really inside. */
+export function pickerTypes(endings: string, touch = window.matchMedia("(pointer: coarse)").matches): string | undefined {
+  return touch ? undefined : endings;
+}
+
 /** Upload a file as a raw body, with progress. fetch() cannot report upload progress, so this uses XHR. */
 export function uploadFile<T>(path: string, file: File, onProgress: (fraction: number) => void): Promise<T> {
+  return sendBody<T>(path, file, file.name, (sent) => onProgress(file.size ? sent / file.size : 1));
+}
+
+export const PART_BYTES = 8 * 1024 * 1024;
+
+/** An attendance file. A large one goes in parts, because a connection in front of TIMS may refuse one large request. */
+export async function uploadAttendance<T>(sourceId: string, file: File, onProgress: (fraction: number) => void): Promise<T> {
+  if (file.size <= PART_BYTES) return uploadFile<T>(`/uploads?sourceId=${sourceId}`, file, onProgress);
+  const { id } = await api<{ id: string }>("POST", "/uploads/parts");
+  for (let at = 0; at < file.size; at += PART_BYTES) {
+    for (let attempt = 1; ; attempt++) {
+      try { await sendBody(`/uploads/parts/${id}?offset=${at}`, file.slice(at, at + PART_BYTES), file.name, (sent) => onProgress((at + sent) / file.size)); break; }
+      catch (e) {
+        const passing = e instanceof ApiError && (e.code === "network" || e.code === "upload_interrupted" || e.status >= 502);
+        if (!passing || attempt === 3) throw e;
+        await new Promise((r) => setTimeout(r, attempt * 1000));
+      }
+    }
+  }
+  return sendBody<T>(`/uploads/parts/${id}/finish?size=${file.size}&sourceId=${sourceId}`, null, file.name, () => {});
+}
+
+function sendBody<T>(path: string, body: Blob | null, name: string, onSent: (bytes: number) => void): Promise<T> {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open("POST", API + path);
-    x.setRequestHeader("content-type", "application/octet-stream");
+    if (body) x.setRequestHeader("content-type", "application/octet-stream");
     x.setRequestHeader("x-tims-request", "1");
-    x.setRequestHeader("x-file-name", encodeURIComponent(file.name));
-    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    x.setRequestHeader("x-file-name", encodeURIComponent(name));
+    x.upload.onprogress = (e) => { onSent(e.loaded); };
     x.onerror = () => reject(new ApiError("network", 0, "upload failed"));
     x.onload = () => {
       let data: unknown = null;
       try { data = x.responseText ? JSON.parse(x.responseText) : null; } catch { /* non-JSON */ }
       if (x.status >= 200 && x.status < 300) return resolve(data as T);
       const err = (data as { error?: { code?: string; details?: unknown } } | null)?.error;
-      const e = new ApiError(err?.code ?? "unexpected", x.status, err?.details);
+      // a refusal without a TIMS code comes from something in front of TIMS, such as a tunnel or proxy
+      const e = new ApiError(err?.code ?? (x.status === 413 ? "connection_too_small" : "unexpected"), x.status, err?.details);
       if (x.status === 401) signedOutListeners.forEach((l) => l(e));
       reject(e);
     };
-    x.send(file);
+    x.send(body);
   });
 }
 
@@ -168,7 +198,7 @@ export interface EmployeeTimesheet {
   punches: { id: string; at: string; machine: string; direction: string | null; ignored: boolean }[];
   corrections: Correction[]; adjustments: Adjustment[]; leave: { id: string; day: string; type: string; paid: boolean; half: boolean; reason: string | null }[];
 }
-export interface ExceptionItem { employee: Who; date: string; status: DayStatus; exceptions: DayException[]; punches: string[]; blocking: boolean }
+export interface ExceptionItem { employee: Who; date: string; status: DayStatus; exceptions: DayException[]; punches: string[]; shiftIds: string[]; blocking: boolean }
 export interface LowPunch { machineId: string; machine: string; day: string; punches: number; usual: number }
 
 export interface BreakRule {
@@ -192,7 +222,10 @@ export type Scope = "company" | "site" | "department" | "employee";
 export interface RuleHistory { id: string; scope: Scope; scopeValue: string; effectiveFrom: string; employeeLabel: string | null;
   rules: Partial<Omit<Rules, "overtime">> & { overtime?: Partial<Rules["overtime"]> } }
 export interface SuggestedShift { start: string; end: string; crossesMidnight: boolean; days: number; people: number; share: number; exists: boolean }
-export interface LeaveType { id: string; name: string; paid: boolean; halfAllowed: boolean; yearlyDays: number | null; active: boolean }
+export interface LeaveType { id: string; name: string; paid: boolean; halfAllowed: boolean; yearlyDays: number | null; active: boolean;
+  accrual: "yearly" | "monthly"; carryMax: number | null; balanceFrom: number | null }
+export interface LeaveBalance { typeId: string; name: string; yearlyDays: number | null; carried: number; credited: number; adjusted: number; taken: number; left: number | null }
+export interface LeaveChange { id: string; type: string; days: number; reason: string; byName: string; createdAt: string }
 export interface Holiday { id: string; day: string; name: string; site: string | null }
 export type Frequency = "weekly" | "biweekly" | "semi_monthly" | "monthly" | "custom";
 export interface PayGroup { id: string; name: string; frequency: Frequency; weekStart: number; monthStart: number; isDefault: boolean;
@@ -210,7 +243,7 @@ export interface SalaryIssue { code: string; detail?: Record<string, string> }
 export interface Payslip { id: string; employeeId: string; code: string; name: string; department: string | null; gross: string; deductions: string; net: string; blocking: number; warnings: number;
   paidOn: string | null; paidMethod: string | null; result: { lines: PayLine[]; facts: Record<string, string>; issues: SalaryIssue[] } }
 export interface PayslipPage { total: number; page: number; pageSize: number; payslips: Payslip[] }
-export interface Register { company: string; run: SalaryRun; totals: RunTotals; payslips: Payslip[] }
+export interface Register { company: string; address: string; run: SalaryRun; totals: RunTotals; payslips: Payslip[] }
 export interface SalaryComponent { id: string; code: string; name: string; type: string; preset: string; presetOf: string | null; formula: string; value: string | null; rounding: string; timing: string; showOnPayslip: boolean; active: boolean; sample: boolean }
 export interface SalaryStructure { id: string; name: string; dayBasis: string; fixedDays: string; hoursPerDay: string; paidWeeklyOff: boolean; paidHoliday: boolean; otRateNormal: string; otRateOff: string; otRateHoliday: string; active: boolean; employees: number; componentIds: string[] }
 export interface SalarySetup { components: SalaryComponent[]; structures: SalaryStructure[]; fields: { id: string; code: string; name: string }[]; variables: { time: string[]; fixed: string[] } }

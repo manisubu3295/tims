@@ -16,12 +16,13 @@ import { Guide } from "./pages/Guide";
 import { Salary } from "./pages/Salary";
 import { PrintSummary } from "./pages/SalarySummary";
 import { PrintPayslips, PrintRegister } from "./pages/SalaryPrint";
-import { Settings } from "./pages/Settings";
+import { Account, Settings } from "./pages/Settings";
 import { SystemSetup } from "./pages/Reading";
 import { Machines } from "./pages/Machines";
 import { Upload } from "./pages/Upload";
-import { Attendance } from "./pages/Attendance";
+import { Attendance, CheckView } from "./pages/Attendance";
 import { PrintReport, Reports } from "./pages/Reports";
+import { Person } from "./pages/Person";
 
 function App() {
   const { state, refresh } = useAuth();
@@ -44,9 +45,18 @@ function App() {
           {state.me.permissions.includes("salary.view") && <Route path="print/payslips" element={<PrintPayslips />} />}
           {state.me.permissions.includes("salary.view") && <Route path="print/register" element={<PrintRegister />} />}
           {state.me.permissions.includes("salary.view") && <Route path="print/summary" element={<PrintSummary />} />}
-          <Route element={<Shell />}>
+          {state.me.role === "supervisor" ? <Route element={<Shell />}>
+            <Route path="reports" element={<Reports />} />
+            <Route path="attendance/check" element={<section><CheckView /></section>} />
+            <Route path="machines/upload" element={<Upload />} />
+            <Route path="people/:id" element={<Person />} />
+            <Route path="help" element={<Guide />} />
+            <Route path="settings/account" element={<section><Account /></section>} />
+            <Route path="*" element={<Navigate to="/reports" replace />} />
+          </Route> : <Route element={<Shell />}>
             <Route index element={<Home />} />
             <Route path="attendance/*" element={<Attendance />} />
+            <Route path="people/:id" element={<Person />} />
             {state.me.permissions.includes("salary.view") && <Route path="salary/*" element={<Salary />} />}
             {state.me.permissions.includes("reports.view") && <Route path="reports" element={<Reports />} />}
             <Route path="machines" element={<Machines />} />
@@ -55,7 +65,7 @@ function App() {
             <Route path="help" element={<Guide />} />
             <Route path="settings/*" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
+          </Route>}
         </Routes>
       );
   }

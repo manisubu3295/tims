@@ -5,8 +5,10 @@ import { hhmm } from "./format";
 
 export type Cell = string | number | null;
 /** hours: a number of minutes, shown as 8:10 and written to Excel as a time that adds up */
-export interface Column { label: string; kind: "text" | "number" | "hours" }
-export interface Table { title: string; subtitle: string; columns: Column[]; rows: Cell[][]; foot?: string; /** headings in the first row, no title: a list to be read back */ plain?: boolean }
+export interface Column { label: string; kind: "text" | "number" | "hours"; /** the field of a report row it shows: such columns can be sorted and hidden */ key?: string }
+/** One person's day, so that a figure on the screen can be opened and corrected. */
+export interface DayRef { employeeId: string; date: string }
+export interface Table { /** the day behind each row, or behind each cell: used on the screen only */ rowDays?: (DayRef | null)[]; cellDays?: (DayRef | null)[][]; title: string; subtitle: string; /** the company's address, under the title */ address?: string; columns: Column[]; rows: Cell[][]; foot?: string; /** colour of a cell on screen, for statuses; files ignore it */ tones?: (string | null)[][]; /** headings in the first row, no title: a list to be read back */ plain?: boolean }
 
 export function show(v: Cell, kind: Column["kind"]): string {
   if (v === null || v === undefined) return "";
@@ -37,7 +39,7 @@ const colName = (i: number) => { let s = ""; for (i++; i > 0; i = Math.floor((i 
 
 export function toXlsx(t: Table): Blob {
   const h = t.plain ? 0 : 3;                                    // the row of the headings
-  const rows: Cell[][] = [...(t.plain ? [] : [[t.title], [t.subtitle], []]), t.columns.map((c) => c.label), ...t.rows];
+  const rows: Cell[][] = [...(t.plain ? [] : [[t.title], [t.subtitle], t.address ? [t.address] : []]), t.columns.map((c) => c.label), ...t.rows];
   const sheetRows = rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
     const ref = `${colName(ci)}${ri + 1}`;
     if (v === null || v === undefined || v === "") return "";

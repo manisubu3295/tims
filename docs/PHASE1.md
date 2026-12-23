@@ -15,7 +15,7 @@ Pass mark: **installs on a clean offline Windows PC; admin can add an HR user.**
 | Sign-in and roles | `domain/src/auth.ts` | Admin / HR / Viewer, separate salary switch (never for Viewer), scrypt hashing, 5 failures → 15 min lock, 30 min idle / 12 h absolute sessions, one-time recovery code |
 | Interface | `packages/web` | React 19 + Vite 8, English and Tamil, six menu items, 360 px and up, bundled Anek Tamil font |
 | Window | `packages/desktop` | Electron 45: context isolation, sandbox, no Node, every request outside the local address cancelled |
-| Installer | `packages/installer` | One offline `Setup.exe` (Inno Setup 7): checks 64-bit Windows 10/11 and 8 GB, installs services, asks before deleting data on uninstall |
+| Installer | `packages/installer` | One offline `tims-setup.exe` (Inno Setup 7): checks 64-bit Windows 10/11 and 8 GB, installs services, asks before deleting data on uninstall |
 
 ## Tests run by me (this PC, no admin rights)
 
@@ -36,18 +36,18 @@ Pass mark: **installs on a clean offline Windows PC; admin can add an HR user.**
 
 These are the pass-mark steps. I cannot run them without admin rights and a second PC.
 
-1. Copy `packages\installer\output\dist\Setup.exe` to a **clean** Windows 10 or 11 PC (64-bit, 8 GB). Disconnect the network.
-2. Run `Setup.exe`. Expected: no internet prompts; finishes in a few minutes; the window opens.
+1. Copy `packages\installer\output\dist\tims-setup.exe` to a **clean** Windows 10 or 11 PC (64-bit, 8 GB). Disconnect the network.
+2. Run `tims-setup.exe`. Expected: no internet prompts; finishes in a few minutes; the window opens.
 3. In the window: choose language, enter company, create the Admin, keep the recovery code, finish.
 4. Settings → Users → **Add user**: name, username, role **HR**. Note the temporary password.
 5. Sign out. Sign in as the HR user with the temporary password. Expected: asked to choose a new password, then sees Home without Salary in the menu, and Settings shows only "My account".
 6. Check services: `services.msc` shows **TIMS-Database** and **TIMS application**, both Automatic and Running.
 7. Reboot. Open TIMS from the Start menu. Expected: sign-in page within a few seconds (or "TIMS is starting" first).
 8. Close the window. Both services keep running.
-9. Run `Setup.exe` again (upgrade/repair). Expected: data kept, users still there.
+9. Run `tims-setup.exe` again (upgrade/repair). Expected: data kept, users still there.
 10. Uninstall from Settings → Apps. Expected: asks whether to delete data; answer **No** and check `C:\ProgramData\TIMS` still exists. Reinstall: the old users are back.
 11. Test with another PostgreSQL already installed (like this PC's PostgreSQL 18): TIMS picks its own port and leaves the other one alone.
-12. Try `Setup.exe` on a 4 GB PC or VM: it should refuse with a plain explanation.
+12. Try `tims-setup.exe` on a 4 GB PC or VM: it should refuse with a plain explanation.
 
 If anything fails, send `C:\ProgramData\TIMS\logs\install.log` (contains no passwords).
 

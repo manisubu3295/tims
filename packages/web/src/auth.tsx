@@ -15,6 +15,8 @@ interface AuthCtx {
   signedIn: (me: Me) => void;
   signOut: () => Promise<void>;
   can: (permission: string) => boolean;
+  /** the small app for a Supervisor: reports, corrections, upload */
+  simple: boolean;
 }
 const Ctx = createContext<AuthCtx | null>(null);
 
@@ -47,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const can = useCallback((p: string) => state.status === "signedIn" && state.me.permissions.includes(p), [state]);
 
-  return <Ctx.Provider value={{ state, refresh, signedIn, signOut, can }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ state, refresh, signedIn, signOut, can, simple: state.status === "signedIn" && state.me.role === "supervisor" }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

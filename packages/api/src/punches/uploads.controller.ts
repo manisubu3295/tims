@@ -11,6 +11,8 @@ import type { Pool } from "pg";
 import { UploadsService } from "./uploads.service";
 
 const Id = z.uuid();
+const Bytes = z.string().regex(/^\d{1,12}$/).transform(Number);
+const fileName = (req: FastifyRequest) => { try { return decodeURIComponent(String(req.headers["x-file-name"] ?? "file")); } catch { return "file"; } };
 
 /** Upload file: choose file, match columns, check, import. Works with every automatic source off or broken. */
 @Controller("uploads")
@@ -21,9 +23,25 @@ export class UploadsController {
   @Post() @Needs("punches.import") @HttpCode(201)
   async create(@CurrentUser() me: SessionUser, @Req() req: FastifyRequest, @Query("sourceId") sourceId: string | undefined) {
     if (!String(req.headers["content-type"] ?? "").startsWith("application/octet-stream")) throw new AppError("validation_failed", 415, [{ field: "file", problem: "octet_stream_required" }]);
-    let name = "file";
-    try { name = decodeURIComponent(String(req.headers["x-file-name"] ?? "file")); } catch { /* keep default */ }
-    const u = await this.uploads.store(me, req.body as Readable, name);
+    return this.stored(me, await this.uploads.store(me, req.body as Readable, fileName(req)), sourceId);
+  }
+
+  /** A large file in parts: begin, then each part at its offset, then finish. */
+  @Post("parts") @Needs("punches.import") @HttpCode(201)
+  begin(@CurrentUser() me: SessionUser) { return this.uploads.begin(me); }
+
+  @Post("parts/:id") @Needs("punches.import") @HttpCode(200)
+  part(@CurrentUser() me: SessionUser, @Param("id") id: string, @Req() req: FastifyRequest, @Query("offset") offset: string) {
+    if (!String(req.headers["content-type"] ?? "").startsWith("application/octet-stream")) throw new AppError("validation_failed", 415, [{ field: "file", problem: "octet_stream_required" }]);
+    return this.uploads.part(me, parse(Id, id), parse(Bytes, offset), req.body as Readable);
+  }
+
+  @Post("parts/:id/finish") @Needs("punches.import") @HttpCode(201)
+  async finish(@CurrentUser() me: SessionUser, @Param("id") id: string, @Req() req: FastifyRequest, @Query("size") size: string, @Query("sourceId") sourceId: string | undefined) {
+    return this.stored(me, await this.uploads.finish(me, parse(Id, id), parse(Bytes, size), fileName(req)), sourceId);
+  }
+
+  private async stored(me: SessionUser, u: Awaited<ReturnType<UploadsService["store"]>>, sourceId: string | undefined) {
     if (!sourceId) return { upload: { id: u.id, fileName: u.file_name, size: Number(u.file_size) }, inspect: null };
     return this.inspectOrProblem(me, u.id, { sourceId });
   }

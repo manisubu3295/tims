@@ -1,25 +1,31 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, type Day, type EmployeeTimesheet, type LeaveType, type Shift } from "../api";
+import { Link } from "react-router";
+import { api, type Day, type EmployeeTimesheet, type LeaveBalance, type LeaveType, type Shift } from "../api";
 import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice } from "../components/ui";
-import { addDays, clock, day, hhmm, instant, weekday } from "../format";
+import { DayLine, DayScale, Stepper, dayScale } from "../components/kit";
+import { today, addDays, clock, day, hhmm, instant, weekday } from "../format";
 
 type Action = "add_punch" | "set_status" | "set_shift" | "approve_ot" | "accept" | "leave" | null;
 
 /** One employee's day: what the punches say, why, and HR's changes (each with a reason). */
-export function DayPanel({ employeeId, date, shifts, onClose, onChanged }:
+export function DayPanel({ employeeId, date: opened, shifts, onClose, onChanged }:
   { employeeId: string; date: string; shifts: Map<string, Shift>; onClose: () => void; onChanged: () => void }) {
   const { t, lang } = useI18n();
   const loc = LOCALE[lang];
   const { can } = useAuth();
+  const [date, setDate] = useState(opened);
   const [data, setData] = useState<EmployeeTimesheet | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [done, setDone] = useState<string | null>(null);
   const [action, setAction] = useState<Action>(null);
 
+  const go = (to: string) => { setData(null); setDone(null); setAction(null); setDate(to); };
   const load = useCallback(() => {
-    api<EmployeeTimesheet>("GET", `/timesheet/employee/${employeeId}?from=${date}&to=${date}`).then((r) => { setData(r); setError(null); }).catch(setError);
+    let stale = false;
+    api<EmployeeTimesheet>("GET", `/timesheet/employee/${employeeId}?from=${date}&to=${date}`).then((r) => { if (!stale) { setData(r); setError(null); } }).catch((x) => { if (!stale) setError(x); });
+    return () => { stale = true; };
   }, [employeeId, date]);
   useEffect(load, [load]);
   const changed = (msg: string) => { setDone(msg); setAction(null); load(); onChanged(); };
@@ -27,17 +33,23 @@ export function DayPanel({ employeeId, date, shifts, onClose, onChanged }:
   const d = data?.days[0];
   const e = data?.employee;
   const editable = !!d && !d.locked && can("attendance.edit") && d.status !== "not_employed";
+  const mine = <A extends string>(list: readonly A[]) => list.filter((a) => a !== "approve_ot" || can("attendance.approve"));   // overtime is approved by HR
   const title = e ? `${e.name || e.code}, ${weekday(date, loc, true)}` : weekday(date, loc, true);
   // punches of this work day (night shifts run into the next morning)
   const dayPunches = (data?.punches ?? []).filter((p) => d?.punches.includes(p.at) || (p.ignored && p.at.slice(0, 10) >= date && p.at.slice(0, 10) <= addDays(date, 1)));
 
   return (
     <Dialog open onClose={onClose} title={title}>
+      <div className="toolbar" style={{ margin: 0 }}>
+        <Stepper previous={t("att.previousDay")} next={t("att.nextDay")} onPrevious={() => go(addDays(date, -1))} onNext={() => go(addDays(date, 1))} nextDisabled={date >= today()}><span>{weekday(date, loc)}</span></Stepper>
+        <Link className="btn link end" to={`/people/${employeeId}?month=${date.slice(0, 7)}`} onClick={onClose}>{t("person.open")}</Link>
+      </div>
       <ErrorNotice error={error} />
       {!data && !error && <p className="muted" role="status">{t("app.loading")}</p>}
       {d && e && (
         <>
           <p className="day-say">{explain(d, t)}</p>
+          {(d.firstIn || d.lastOut) && <div><DayLine d={d} shifts={shifts} scale={dayScale([d], shifts)} /><DayScale scale={dayScale([d], shifts)} /></div>}
           {d.locked && <Notice>{t("day.lockedNote")}</Notice>}
           {done && <Notice kind="success">{done}</Notice>}
           <dl className="facts compact">
@@ -70,13 +82,13 @@ export function DayPanel({ employeeId, date, shifts, onClose, onChanged }:
 
           {editable && !action && (
             <div className="actions">
-              {primary(d).map((a, i) => (
+              {mine(primary(d)).map((a, i) => (
                 <button key={a} className={i === 0 ? "btn" : "btn quiet"} onClick={() => setAction(a)}>{t(`day.do_${a}`)}</button>
               ))}
               <details className="more">
                 <summary>{t("day.otherChanges")}</summary>
                 <div className="actions" style={{ marginTop: "var(--s3)" }}>
-                  {(["add_punch", "set_status", "set_shift", "leave", "approve_ot", "accept"] as const).filter((a) => !primary(d).includes(a) && allowed(a, d)).map((a) =>
+                  {(["add_punch", "set_status", "set_shift", "leave", "approve_ot", "accept"] as const).filter((a) => !primary(d).includes(a) && allowed(a, d) && mine([a]).length).map((a) =>
                     <button key={a} className="btn quiet" onClick={() => setAction(a)}>{t(`day.do_${a}`)}</button>)}
                 </div>
               </details>
@@ -250,6 +262,9 @@ function LeaveForm({ employeeId, date, onCancel, onDone }: { employeeId: string;
   const [error, setError] = useState<unknown>(null);
   useEffect(() => { api<{ leaveTypes: LeaveType[] }>("GET", "/settings/leave-types").then((r) => { const a = r.leaveTypes.filter((x) => x.active); setTypes(a); if (a[0]) setTypeId(a[0].id); }).catch(setError); }, []);
   const type = types?.find((x) => x.id === typeId);
+  const [left, setLeft] = useState<LeaveBalance[]>([]);
+  useEffect(() => { api<{ balances: LeaveBalance[] }>("GET", `/leave/balances?employeeId=${employeeId}&year=${date.slice(0, 4)}`).then((r) => setLeft(r.balances)).catch(() => {}); }, [employeeId, date]);
+  const mine = left.find((b) => b.typeId === typeId)?.left ?? null;
   if (types && types.length === 0) return <Notice>{t("day.noLeaveTypes")}</Notice>;
   return (
     <form className="form" onSubmit={async (e) => {
@@ -261,7 +276,7 @@ function LeaveForm({ employeeId, date, onCancel, onDone }: { employeeId: string;
       <div className="field"><label htmlFor="lt">{t("day.leaveType")}</label>
         <select id="lt" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
           {types?.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.paid ? t("day.paid") : t("day.unpaid")})</option>)}
-        </select></div>
+        </select>{mine !== null && <span className="hint">{t("person.left", { n: mine })}</span>}</div>
       {type?.halfAllowed && <label className="check"><input type="checkbox" checked={half} onChange={(e) => setHalf(e.target.checked)} /><span>{t("day.halfDay")}</span></label>}
       {!half && <Field label={t("day.leaveTo")} hint={t("day.leaveToHint")} type="date" value={to} min={date} max={addDays(date, 61)} onChange={(e) => setTo(e.target.value || date)} />}
       <Field label={t("day.reasonOptional")} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />

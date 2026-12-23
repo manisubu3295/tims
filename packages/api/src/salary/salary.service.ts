@@ -10,7 +10,7 @@ import { AppError } from "../errors";
 import { auditSql } from "../audit.service";
 import type { SessionUser } from "../auth/session";
 import { TimesheetService } from "../timesheet/timesheet.service";
-import { loadSettings } from "../timesheet/load";
+import { loadRoster, loadSettings, rosterRules } from "../timesheet/load";
 
 type Db = Pool | PoolClient;
 const iso = (c: string) => `to_char(${c}, 'YYYY-MM-DD')`;
@@ -192,11 +192,12 @@ export class SalaryService {
     const who = new Map((await c.query("SELECT id, site, department FROM employee WHERE id = ANY($1)", [saved.map((x) => x.id)])).rows.map((x) => [x.id, x]));
     const first = run.frequency === "monthly" ? run.from : `${run.from.slice(0, 7)}-01`;
     const last = run.frequency === "monthly" ? run.to : addDays(`${addDays(`${run.to.slice(0, 7)}-01`, 31).slice(0, 7)}-01`, -1);
+    const planned = await loadRoster(c, saved.map((x) => x.id), first, last);
     for (const { id } of saved) {
       const w = who.get(id)!, n: Record<string, number> = {};
       for (let d = first; d <= last; d = addDays(d, 1)) {
         if (s.holidays.some((h) => h.day === d && (!h.site || h.site.toLowerCase() === w.site?.toLowerCase()))) continue;
-        if (resolveRules(s.rules, w, d).weeklyOffDays.includes(new Date(`${d}T00:00:00Z`).getUTCDay())) continue;
+        if (rosterRules(resolveRules(s.rules, w, d), d, planned.get(`${id}|${d}`)).weeklyOffDays.includes(new Date(`${d}T00:00:00Z`).getUTCDay())) continue;
         const k = run.frequency === "monthly" ? "period" : d.slice(0, 7);
         n[k] = (n[k] ?? 0) + 1;
       }

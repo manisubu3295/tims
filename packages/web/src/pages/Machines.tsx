@@ -5,7 +5,8 @@ import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice } from "../components/ui";
 import { Systems, type ReaderStatus } from "./Reading";
-import { day, instant, num, today, wallClock } from "../format";
+import { Pill } from "../components/kit";
+import { addDays, day, instant, num, today, wallClock } from "../format";
 
 /** Machines: every machine with its last punch and count, so a silent one is easy to see; and the upload path. */
 export function Machines() {
@@ -41,6 +42,9 @@ export function Machines() {
     );
   }
 
+  const inUse = machines.filter((m) => m.status === "included");
+  // quiet while others are punching: more than two days behind the latest punch anywhere
+  const quiet = (m: MachineRow) => m.status === "included" && !!latest && (!m.lastPunch || m.lastPunch.slice(0, 10) < addDays(latest.slice(0, 10), -2));
   const latest = machines.reduce<string | null>((a, m) => (m.lastPunch && (!a || m.lastPunch > a) ? m.lastPunch : a), null);
   return (
     <section>
@@ -53,10 +57,16 @@ export function Machines() {
       </div>
       {message && <Notice kind="success">{message}</Notice>}
       <ErrorNotice error={error} />
+      <dl className="strip" style={{ marginBottom: "var(--s4)" }}>
+        <div><dt>{t("machines.inUse")}</dt><dd>{num(inUse.length, loc)}</dd></div>
+        <div><dt>{t("machines.quiet")}</dt><dd>{num(machines.filter(quiet).length, loc)}</dd></div>
+        <div><dt>{t("machines.ignored")}</dt><dd>{num(machines.length - inUse.length, loc)}</dd></div>
+        <div><dt>{t("machines.punches")}</dt><dd>{num(machines.reduce((n, m) => n + m.punches, 0), loc)}</dd></div>
+      </dl>
       <div className="table-wrap">
         <table className="responsive">
           <thead><tr>
-            <th>{t("machines.machine")}</th><th>{t("machines.system")}</th><th>{t("machines.lastPunch")}</th><th>{t("machines.complete")}</th><th>{t("machines.punches")}</th><th>{t("machines.status")}</th>
+            <th>{t("machines.machine")}</th><th>{t("machines.system")}</th><th>{t("machines.lastPunch")}</th><th>{t("machines.complete")}</th><th className="num">{t("machines.punches")}</th><th>{t("machines.status")}</th>
             {can("machines.manage") && <th><span className="visually-hidden">{t("users.edit")}</span></th>}
           </tr></thead>
           <tbody>
@@ -66,8 +76,8 @@ export function Machines() {
                 <td data-label={t("machines.system")}>{m.sourceName}</td>
                 <td data-label={t("machines.lastPunch")}>{m.lastPunch ? wallClock(m.lastPunch, loc) : <span className="muted">{t("machines.never")}</span>}</td>
                 <td data-label={t("machines.complete")}>{m.completeUntil ? wallClock(m.completeUntil, loc) : <span className="muted">{t("machines.never")}</span>}</td>
-                <td data-label={t("machines.punches")}>{num(m.punches, loc)}</td>
-                <td data-label={t("machines.status")}>{m.status === "ignored" ? <span className="tag">{t("machines.ignored")}</span> : t("machines.included")}<span className="sub">{t(`machines.pairing_${m.pairing}`)}</span></td>
+                <td className="num" data-label={t("machines.punches")}>{num(m.punches, loc)}</td>
+                <td data-label={t("machines.status")}>{m.status === "ignored" ? <Pill tone="off">{t("machines.ignored")}</Pill> : quiet(m) ? <Pill tone="waiting">{t("machines.quiet")}</Pill> : <Pill tone="good">{t("machines.sending")}</Pill>}<span className="sub">{t(`machines.pairing_${m.pairing}`)}</span></td>
                 {can("machines.manage") && <td><button className="btn quiet" onClick={() => { setMessage(null); setEditing(m); }} aria-label={`${t("users.edit")}: ${m.name}`}>{t("users.edit")}</button></td>}
               </tr>
             ))}

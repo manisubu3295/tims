@@ -23,8 +23,8 @@ The real run, on a PC that stays on and awake:
 
 - **All automated tests:** 246 pass, and the type checks are clean.
 - **Sudden stops:** the database, application and reader were killed 8 times during a 20,000-punch import, 7 of them while it was being written. Nothing was half-saved, every punch was stored once, and `pg_amcheck` found the database files sound. TIMS worked again after about 6 seconds, or just under a minute when a leftover process was in the way (3 of 8 here, 6 of 8 in an earlier run). This kills programs; it does not cut the power.
-- **Upgrade:** 32 checks pass, including a broken update, one cut off half-way, and PostgreSQL 18 to 19. Run without real services or Setup.exe. The test needs an older build once: `git worktree add .dev/old-src c438cac`, then install and build the packages there.
-- **Signing:** Setup.exe, TIMS.exe and the service program were signed with a temporary certificate, since deleted.
+- **Upgrade:** 32 checks pass, including a broken update, one cut off half-way, and PostgreSQL 18 to 19. Run without real services or tims-setup.exe. The test needs an older build once: `git worktree add .dev/old-src c438cac`, then install and build the packages there.
+- **Signing:** tims-setup.exe, TIMS.exe and the service program were signed with a temporary certificate, since deleted.
 - **Screens by eye:** backup, restore and Help in English; Backup in Tamil at phone width.
 
 Speed, with 1,000 employees and 107,325 punches (`packages/installer/test/speed.mjs`). This PC has 8 threads and 16 GB; the targets are for 4 cores and 8 GB, so they still need checking on such a PC.
@@ -41,14 +41,14 @@ Speed, with 1,000 employees and 107,325 punches (`packages/installer/test/speed.
 
 1. The real 72-hour run.
 2. A real power cut.
-3. Setup.exe itself: install, upgrade, a failed upgrade and uninstall, with the real Windows services.
+3. tims-setup.exe itself: install, upgrade, a failed upgrade and uninstall, with the real Windows services.
 4. Restore on a second PC.
 5. The second copy on a USB disk and on a shared folder, written by the installed service.
 6. Speed and memory on a 4-core, 8 GB PC.
 
 ## Needed from people
 
-- **A code-signing certificate.** Until then Windows warns whoever runs Setup.exe. With one, set `TIMS_SIGN_THUMBPRINT` and run `packages/installer/scripts/build.mjs`.
+- **A code-signing certificate.** Until then Windows warns whoever runs tims-setup.exe. With one, set `TIMS_SIGN_THUMBPRINT` and run `packages/installer/scripts/build.mjs`.
 - **A Tamil reader's review.** `node tools/tamil-review.mjs export tamil-review.csv` makes the sheet (1,615 texts); `apply` puts the corrections back.
 
 ## Not built

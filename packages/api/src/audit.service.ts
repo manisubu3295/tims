@@ -13,6 +13,7 @@ export type AuditAction =
   | "machine.complete_set" | "shift.created" | "shift.updated" | "shift.assigned" | "shift.assignment_ended" | "rules.changed"
   | "holiday.added" | "holiday.removed" | "leave_type.created" | "leave_type.updated" | "pay_group.created" | "pay_group.updated"
   | "settings.confirmed" | "settings.unconfirmed" | "attendance.corrected" | "attendance.correction_withdrawn" | "attendance.ot_approved"
+  | "attendance.bulk_corrected" | "attendance.bulk_withdrawn" | "roster.changed" | "leave.adjusted"
   | "backup.settings_changed" | "backup.made" | "backup.restored" | "support.exported"
   | "leave.entered" | "leave.removed" | "period.locked" | "period.reopened"
   | "salary.run_created" | "salary.run_approved" | "salary.run_reopened" | "salary.run_discarded" | "salary.weekly_ot"

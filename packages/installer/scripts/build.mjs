@@ -1,4 +1,4 @@
-// Builds Setup.exe: node packages/installer/scripts/build.mjs
+// Builds tims-setup.exe: node packages/installer/scripts/build.mjs
 // 1. fetch + verify bundled binaries   2. build all packages   3. stage   4. compile with Inno Setup
 // Signing: set TIMS_SIGN_THUMBPRINT to the SHA-1 thumbprint of a code-signing certificate in this user's Windows store (USB tokens appear there too).
 // TIMS_SIGN_TIMESTAMP: the certificate issuer's timestamp address, or "none" for a test. Without a certificate the result is marked NOT SIGNED.
@@ -88,7 +88,7 @@ sh(ISCC, [
   `/DStageDir=${stage}`, `/DOutputDir=${dist}`, `/DIconFile=${join(repo, "config", "icon.ico")}`,
   ...(thumbprint ? ["/DSign", `/Stims=$q${findSigntool()}$q ${signArgs.join(" ")} $f`] : []), "/Q", join(inst, "inno", "TIMS.iss"),
 ]);
-const setup = join(dist, "Setup.exe");
+const setup = join(dist, "tims-setup.exe");
 if (thumbprint) console.log("signed with", thumbprint);
-else console.log("\nNOT SIGNED: Windows will warn people who run this Setup.exe. Set TIMS_SIGN_THUMBPRINT for a release.");
-console.log(`\nSetup.exe: ${(statSync(setup).size / 1048576).toFixed(0)} MB, built in ${((Date.now() - t0) / 1000).toFixed(0)} s\n${setup}`);
+else console.log("\nNOT SIGNED: Windows will warn people who run this tims-setup.exe. Set TIMS_SIGN_THUMBPRINT for a release.");
+console.log(`\ntims-setup.exe: ${(statSync(setup).size / 1048576).toFixed(0)} MB, built in ${((Date.now() - t0) / 1000).toFixed(0)} s\n${setup}`);

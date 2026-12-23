@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { NavLink, Navigate, Route, Routes } from "react-router";
+import { Link, NavLink, Navigate, Route, Routes } from "react-router";
 import { api, type EmployeeRow, type EnrolmentRow, type PayGroup } from "../api";
 import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice } from "../components/ui";
+import { GroupFilters, Pick, Pill, SearchBox, useFilters } from "../components/kit";
 import { day, num, wallClock } from "../format";
 import { EmployeeImport, downloadEmployees } from "./EmployeeImport";
 import { Pager } from "./Punches";
@@ -31,13 +32,14 @@ export function Employees() {
   );
 }
 
-function useEmployees(view: string, q: string, page: number, pageSize = 50) {
+function useEmployees(view: string, q: string, page: number, pageSize = 50, department = "", site = "", status = "") {
   const [data, setData] = useState<{ employees: EmployeeRow[]; total: number; counts: Counts } | null>(null);
   const [error, setError] = useState<unknown>(null);
   const load = useCallback(async () => {
-    const qs = new URLSearchParams({ view, page: String(page), pageSize: String(pageSize), ...(q ? { q } : {}) });
+    const qs = new URLSearchParams({ view, page: String(page), pageSize: String(pageSize) });
+    for (const [k, v] of Object.entries({ q, department, site, status })) if (v) qs.set(k, v);
     try { setData(await api("GET", `/employees?${qs}`)); setError(null); } catch (e) { setError(e); }
-  }, [view, q, page, pageSize]);
+  }, [view, q, page, pageSize, department, site, status]);
   useEffect(() => { void load(); }, [load]);
   return { data, error, load };
 }
@@ -48,8 +50,9 @@ function AllEmployees() {
   const { t, lang } = useI18n();
   const loc = LOCALE[lang];
   const { can } = useAuth();
-  const [q, setQ] = useState(""), [search, setSearch] = useState(""), [page, setPage] = useState(1);
-  const { data, error, load } = useEmployees("all", q, page);
+  const { get, set } = useFilters();
+  const q = get("q"), page = Number(get("page") || 1), department = get("department"), site = get("site"), status = get("status");
+  const { data, error, load } = useEmployees("all", q, page, 50, department, site, status);
   const [editing, setEditing] = useState<EmployeeRow | "new" | null>(null);
   const [importing, setImporting] = useState(false);
   const [problem, setProblem] = useState<unknown>(null);
@@ -68,22 +71,26 @@ function AllEmployees() {
         )}
       </div>
       {message && <Notice kind="success">{message}</Notice>}
-      <form className="filters" onSubmit={(e) => { e.preventDefault(); setPage(1); setQ(search.trim()); }}>
-        <Field label={t("employees.search")} value={search} onChange={(e) => setSearch(e.target.value)} />
-        <div className="actions"><button className="btn quiet" type="submit">{t("punches.find")}</button></div>
-      </form>
+      <div className="toolbar">
+        <SearchBox label={t("employees.search")} value={q} onChange={(v) => set({ q: v })} />
+        <GroupFilters department={department} site={site} onChange={set} />
+        <Pick label={t("employees.status")} value={status} onChange={(v) => set({ status: v })}><option value="">{t("employees.anyStatus")}</option><option value="active">{t("employees.active")}</option><option value="left">{t("employees.left")}</option></Pick>
+        {(q || department || site || status) && <span className="muted small">{t("employees.found", { n: num(data.total, loc) })}</span>}
+      </div>
       <ErrorNotice error={error ?? problem} />
+      {data.employees.length === 0 && data.counts.all > 0 && <p className="muted">{t("employees.noneFound")}</p>}
       {data.employees.length > 0 && (
         <div className="table-wrap" style={{ marginTop: "var(--s4)" }}>
           <table className="responsive">
-            <thead><tr><th>{t("employees.employee")}</th><th>{t("employees.numbersCol")}</th><th>{t("employees.lastPunch")}</th><th>{t("employees.status")}</th>{can("employees.manage") && <th><span className="visually-hidden">{t("users.edit")}</span></th>}</tr></thead>
+            <thead><tr><th>{t("employees.employee")}</th><th>{t("employees.department")}</th><th>{t("employees.numbersCol")}</th><th>{t("employees.lastPunch")}</th><th>{t("employees.status")}</th>{can("employees.manage") && <th><span className="visually-hidden">{t("users.edit")}</span></th>}</tr></thead>
             <tbody>
               {data.employees.map((e) => (
                 <tr key={e.id} data-disabled={e.status === "left"}>
-                  <td>{e.nameMissing ? <span className="tag warn">{t("employees.noName")}</span> : e.name}<span className="sub">{e.code}{e.department ? `, ${e.department}` : ""}</span></td>
+                  <td><Link to={`/people/${e.id}`}>{e.nameMissing ? t("employees.noName") : e.name}</Link><span className="sub">{e.code}</span></td>
+                  <td data-label={t("employees.department")}>{e.department}{e.site && <span className="sub">{e.site}</span>}</td>
                   <td data-label={t("employees.numbersCol")}>{e.numbers.length ? e.numbers.map((n) => <span key={`${n.sourceId}${n.enrolled}`} className="sub">{n.enrolled}, {n.source}</span>) : <span className="muted">—</span>}</td>
                   <td data-label={t("employees.lastPunch")}>{e.lastPunch ? wallClock(e.lastPunch, loc) : <span className="muted">{t("machines.never")}</span>}</td>
-                  <td data-label={t("employees.status")}>{e.status === "left" ? <>{t("employees.left")}{e.leftOn && <span className="sub">{day(e.leftOn, loc)}</span>}</> : t("employees.active")}</td>
+                  <td data-label={t("employees.status")}>{e.status === "left" ? <><Pill tone="off">{t("employees.left")}</Pill>{e.leftOn && <span className="sub">{day(e.leftOn, loc)}</span>}</> : <Pill tone="good">{t("employees.active")}</Pill>}</td>
                   {can("employees.manage") && <td><button className="btn quiet" onClick={() => { setMessage(null); setEditing(e); }} aria-label={`${t("users.edit")}: ${e.code}`}>{t("users.edit")}</button></td>}
                 </tr>
               ))}
@@ -91,7 +98,7 @@ function AllEmployees() {
           </table>
         </div>
       )}
-      <Pager page={page} pages={Math.max(1, Math.ceil(data.total / 50))} onPage={setPage} />
+      <Pager page={page} pages={Math.max(1, Math.ceil(data.total / 50))} onPage={(p) => set({ page: String(p) })} />
       {importing && <EmployeeImport onClose={() => setImporting(false)} onDone={(m) => { setImporting(false); setMessage(m); void load(); }} />}
       {editing && <EditEmployee employee={editing === "new" ? null : editing} onClose={() => setEditing(null)}
         onSaved={(m) => { setEditing(null); setMessage(m); void load(); }} />}
@@ -99,7 +106,7 @@ function AllEmployees() {
   );
 }
 
-function EditEmployee({ employee, onClose, onSaved }: { employee: EmployeeRow | null; onClose: () => void; onSaved: (m: string) => void }) {
+export function EditEmployee({ employee, onClose, onSaved }: { employee: EmployeeRow | null; onClose: () => void; onSaved: (m: string) => void }) {
   const { t } = useI18n();
   const [f, setF] = useState({ code: employee?.code ?? "", name: employee?.nameMissing ? "" : employee?.name ?? "", department: employee?.department ?? "",
     status: employee?.status ?? "active", joinedOn: employee?.joinedOn ?? "", leftOn: employee?.leftOn ?? "", site: employee?.site ?? "", payGroupId: employee?.payGroupId ?? "" });

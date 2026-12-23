@@ -270,7 +270,7 @@ export class TimesheetSettingsController {
   // ---------- leave types ----------
   @Get("leave-types") @Needs("attendance.view")
   async leaveTypes() {
-    const r = await this.pool.query(`SELECT id, name, paid, half_allowed "halfAllowed", yearly_days::float "yearlyDays", active FROM leave_type WHERE tenant_id = $1 ORDER BY active DESC, lower(name)`,
+    const r = await this.pool.query(`SELECT id, name, paid, half_allowed "halfAllowed", yearly_days::float "yearlyDays", accrual, carry_max::float "carryMax", balance_from "balanceFrom", active FROM leave_type WHERE tenant_id = $1 ORDER BY active DESC, lower(name)`,
       [DEFAULT_TENANT_ID]);
     return { leaveTypes: r.rows };
   }
@@ -278,8 +278,8 @@ export class TimesheetSettingsController {
   @Post("leave-types") @Needs("settings.manage") @HttpCode(201)
   async addLeaveType(@CurrentUser() me: SessionUser, @Body() body: unknown) {
     const b = parse(LeaveType, body);
-    const r = await this.pool.query(`INSERT INTO leave_type (tenant_id, name, paid, half_allowed, yearly_days) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [DEFAULT_TENANT_ID, b.name, b.paid, b.halfAllowed, b.yearlyDays]).catch(nameTaken);
+    const r = await this.pool.query(`INSERT INTO leave_type (tenant_id, name, paid, half_allowed, yearly_days, accrual, carry_max, balance_from) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [DEFAULT_TENANT_ID, b.name, b.paid, b.halfAllowed, b.yearlyDays, b.accrual, b.carryMax, b.balanceFrom]).catch(nameTaken);
     await auditSql(this.pool, "leave_type.created", me, { type: "leave_type", id: r.rows[0].id }, { name: b.name });
     return { id: r.rows[0].id };
   }
@@ -287,8 +287,8 @@ export class TimesheetSettingsController {
   @Patch("leave-types/:id") @Needs("settings.manage")
   async editLeaveType(@CurrentUser() me: SessionUser, @Param("id") id: string, @Body() body: unknown) {
     const b = parse(LeaveType.and(z.object({ active: z.boolean().default(true) })), body);
-    const r = await this.pool.query(`UPDATE leave_type SET name = $3, paid = $4, half_allowed = $5, yearly_days = $6, active = $7 WHERE id = $1 AND tenant_id = $2`,
-      [parse(Id, id), DEFAULT_TENANT_ID, b.name, b.paid, b.halfAllowed, b.yearlyDays, b.active]).catch(nameTaken);
+    const r = await this.pool.query(`UPDATE leave_type SET name = $3, paid = $4, half_allowed = $5, yearly_days = $6, active = $7, accrual = $8, carry_max = $9, balance_from = $10 WHERE id = $1 AND tenant_id = $2`,
+      [parse(Id, id), DEFAULT_TENANT_ID, b.name, b.paid, b.halfAllowed, b.yearlyDays, b.active, b.accrual, b.carryMax, b.balanceFrom]).catch(nameTaken);
     if (!r.rowCount) throw new AppError("not_found", 404);
     await auditSql(this.pool, "leave_type.updated", me, { type: "leave_type", id }, { name: b.name, active: b.active });
     return { ok: true };
@@ -365,7 +365,9 @@ export class TimesheetSettingsController {
   }
 }
 
-const LeaveType = z.object({ name: Name, paid: z.boolean(), halfAllowed: z.boolean().default(true), yearlyDays: z.number().min(0).max(366).multipleOf(0.5).nullable().default(null) });
+const LeaveType = z.object({ name: Name, paid: z.boolean(), halfAllowed: z.boolean().default(true), yearlyDays: z.number().min(0).max(366).multipleOf(0.5).nullable().default(null),
+  accrual: z.enum(["yearly", "monthly"]).default("yearly"), carryMax: z.number().min(0).max(366).multipleOf(0.5).nullable().default(null), balanceFrom: z.number().int().min(2000).max(2100).nullable().default(null),
+}).refine((x) => x.carryMax === null || (x.yearlyDays !== null && x.balanceFrom !== null), { path: ["balanceFrom"], message: "carrying needs a yearly allowance and a first year" });
 const PayGroup = z.object({
   name: Name, frequency: z.enum(["weekly", "biweekly", "semi_monthly", "monthly", "custom"]), weekStart: z.number().int().min(1).max(7).default(1), monthStart: z.number().int().min(1).max(28).default(1),
   anchor: Day.nullable().default(null), payDayOffset: z.number().int().min(0).max(31).default(0), customPeriods: z.array(z.object({ from: Day, to: Day })).max(400).default([]),

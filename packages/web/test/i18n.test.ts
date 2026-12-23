@@ -18,6 +18,10 @@ describe("language files", () => {
   it("Tamil has exactly the same keys as English", () => {
     expect(keys(ta).sort()).toEqual(keys(en).sort());
   });
+  it("finds wording whose own name contains dots", () => {
+    expect(translate("en", "audit.actions.login.success")).toBe("Signed in");
+    for (const p of paths(en)) expect(translate("en", p.join(".")), p.join(".")).toBe(get(en, p.join("\u0000")));
+  });
   it("placeholders match in every string", () => {
     for (const k of keys(en)) expect(vars(get(ta, k)), k).toEqual(vars(get(en, k)));
   });

@@ -10,7 +10,7 @@ import { Employees } from "./Employees";
 import { SalarySettings } from "./SalarySettings";
 import { Checklist, LeaveSettings, RulesSettings, ShiftsSettings } from "./TimesheetSettings";
 
-type Role = "admin" | "hr" | "viewer";
+type Role = "admin" | "hr" | "supervisor" | "viewer";
 
 export function Settings() {
   const { t, lang } = useI18n();
@@ -157,7 +157,7 @@ function RolePicker({ role, onChange, disabled }: { role: Role; onChange: (r: Ro
   return (
     <fieldset className="radio-list" disabled={disabled}>
       <legend>{t("users.role")}</legend>
-      {(["hr", "viewer", "admin"] as const).map((r) => (
+      {(["supervisor", "hr", "viewer", "admin"] as const).map((r) => (
         <label className="radio" key={r}>
           <input type="radio" name="role" checked={role === r} onChange={() => onChange(r)} />
           <span>{t(`roles.${r}`)}</span>
@@ -171,7 +171,7 @@ function RolePicker({ role, onChange, disabled }: { role: Role; onChange: (r: Ro
 function SalaryToggle({ role, value, onChange }: { role: Role; value: boolean; onChange: (v: boolean) => void }) {
   const { t } = useI18n();
   if (role === "admin") return null;
-  if (role === "viewer") return <p className="small muted">{t("users.salaryNotForViewer")}</p>;
+  if (role !== "hr") return <p className="small muted">{t(role === "viewer" ? "users.salaryNotForViewer" : "users.salaryNotForSupervisor")}</p>;
   return (
     <label className="check">
       <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
@@ -321,7 +321,7 @@ function Activity() {
 
 /* ---------------- My account ---------------- */
 
-function Account() {
+export function Account() {
   const { t } = useI18n();
   const { can } = useAuth();
   const [saved, setSaved] = useState(false);

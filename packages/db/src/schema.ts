@@ -22,7 +22,7 @@ export const appUser = pgTable("app_user", {
   tenantId: uuid("tenant_id").notNull(),
   username: text("username").notNull(),
   displayName: text("display_name").notNull(),
-  role: text("role", { enum: ["admin", "hr", "viewer"] }).notNull(),
+  role: text("role", { enum: ["admin", "hr", "supervisor", "viewer"] }).notNull(),
   salaryAccess: boolean("salary_access").notNull().default(false),
   passwordHash: text("password_hash").notNull(),
   mustChangePassword: boolean("must_change_password").notNull().default(false),

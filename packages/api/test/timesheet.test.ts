@@ -8,6 +8,7 @@ import { Pool } from "pg";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { createPool, loadConnection, migrate } from "@tims/db";
 import { createApp } from "../src/app";
+import { absentRuns } from "../src/timesheet/timesheet.controller";
 
 const repo = join(__dirname, "..", "..", "..");
 const connFile = join(repo, ".dev", "connection.json");
@@ -294,6 +295,47 @@ describe.skipIf(!hasDb)("Phase 3: timesheets through the API (needs dev db)", ()
     const one = await call("GET", `/reports/employee?from=2026-11-02&to=2026-11-08&employeeId=${await empId("S1-101")}`);
     expect(one.body.totals).toMatchObject({ presentDays: 4.5 });
     expect((await call("GET", "/reports/nonsense?from=2026-11-02&to=2026-11-08")).status).toBe(400);
+  });
+
+  it("absent runs: offs and holidays inside a run do not end it or count", () => {
+    const run = (s: string) => absentRuns([...s].map((c, i) => ({ date: `2026-11-${String(i + 2).padStart(2, "0")}`, status: ({ A: "absent", P: "present", O: "weekly_off", H: "holiday", "?": "waiting" } as const)[c as "A"] })));
+    expect(run("AAOHA")).toEqual([{ from: "2026-11-02", to: "2026-11-06", days: 3 }]);
+    expect(run("APA").map((r) => r.days)).toEqual([1, 1]);
+    expect(run("A?A").map((r) => r.days)).toEqual([1, 1]);
+    expect(run("OPO")).toEqual([]);
+  });
+
+  it("department and site narrow the timesheet, its counts and the reports; overview adds up", async () => {
+    const id = await empId("S1-101");
+    await pool.query("UPDATE employee SET department = 'Packing', site = 'Unit 2' WHERE id = $1", [id]);
+    const ok = async (u: string) => { const r = await call("GET", u, undefined, viewerCookie); expect(r.status, u).toBe(200); return r.body; };
+    const range = "from=2026-11-02&to=2026-11-02";
+    const one = await ok(`/timesheet?${range}&department=packing`);
+    expect(one.employees.map((e: any) => e.employee.code)).toEqual(["S1-101"]);
+    expect(Object.entries(one.counts).filter(([k]) => k !== "late" && k !== "ot").reduce((a, [, n]) => a + (n as number), 0)).toBe(1);
+    const none = await ok(`/timesheet?${range}&department=-`), all = await ok(`/timesheet?${range}`);
+    expect(none.total + 1).toBe(all.total);
+    expect((await ok(`/timesheet?${range}&site=Unit%202&department=Cutting`)).total).toBe(0);
+    const codes = (await ok(`/timesheet?${range}&sort=code&dir=desc`)).employees.map((e: any) => e.employee.code);
+    expect(codes).toEqual([...codes].sort().reverse());
+    expect((await ok(`/reports/daily?${range}&department=Packing`)).rows).toHaveLength(1);
+    const dep = await ok("/reports/department?from=2026-11-02&to=2026-11-08"), sum = await ok("/reports/summary?from=2026-11-02&to=2026-11-08");
+    for (const k of ["people", "presentDays", "absentDays", "payableMinutes", "otMinutes"]) {
+      expect(dep.rows.reduce((a: number, r: any) => a + r[k], 0), k).toBeCloseTo(sum.rows.reduce((a: number, r: any) => a + r[k], 0));
+    }
+    expect((await ok("/reports/inout?from=2026-11-01&to=2026-11-30")).rows[0].days).toHaveLength(30);
+    expect(Array.isArray((await ok("/reports/absent?from=2026-11-02&to=2026-11-08")).rows)).toBe(true);
+    const o = await ok("/timesheet/overview?date=2026-11-08");
+    expect(o.days).toHaveLength(14);
+    const last = o.days.at(-1);
+    expect(last.date).toBe("2026-11-08");
+    for (const d of o.days) expect(d.present + d.absent + d.leave + d.off + d.exception + d.waiting).toBe(d.employees);
+    expect(o.departments.reduce((a: number, d: any) => a + d.employees, 0)).toBe(last.employees);
+    expect((await ok(`/employees/${id}`)).employee).toMatchObject({ code: "S1-101", department: "Packing", site: "Unit 2" });
+    expect((await ok("/employees?department=packing&status=active")).employees.map((e: any) => e.code)).toEqual(["S1-101"]);
+    expect((await call("GET", "/employees/00000000-0000-4000-8000-000000000000")).status).toBe(404);
+    expect((await call("GET", "/timesheet/overview", undefined, "")).status).toBe(401);
+    await pool.query("UPDATE employee SET department = NULL, site = NULL WHERE id = $1", [id]);
   });
 
   it("home: today's counts", async () => {

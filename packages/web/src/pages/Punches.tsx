@@ -3,7 +3,8 @@ import { Link, useSearchParams } from "react-router";
 import { api, type PunchRow } from "../api";
 import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
-import { ErrorNotice, Field } from "../components/ui";
+import { ErrorNotice } from "../components/ui";
+import { SearchBox } from "../components/kit";
 import { num, today, wallClock } from "../format";
 
 const addDays = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -22,7 +23,6 @@ export function Punches() {
   const [rows, setRows] = useState<PunchRow[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<unknown>(null);
-  const [search, setSearch] = useState(q);
   const pageSize = 100;
 
   useEffect(() => { api<{ lastPunch: string | null }>("GET", "/punches/summary").then((s) => setLastPunch(s.lastPunch)).catch(() => setLastPunch(null)); }, []);
@@ -47,24 +47,25 @@ export function Punches() {
     <section>
       <h1 className="lead">{t("punches.lead", { n: num(total, loc) })}</h1>
       <p className="lead-help">{t("punches.help")}</p>
-      <form className="filters" onSubmit={(e) => { e.preventDefault(); set({ q: search.trim() }); }}>
-        <Field label={t("range.from")} type="date" value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value })} />
-        <Field label={t("range.to")} type="date" value={to} min={from} onChange={(e) => e.target.value && set({ to: e.target.value })} />
-        <Field label={t("punches.search")} hint={t("punches.searchHint")} value={search} onChange={(e) => setSearch(e.target.value)} />
-        <div className="actions"><button className="btn quiet" type="submit">{t("punches.find")}</button></div>
-      </form>
+      <div className="toolbar">
+        <label className="small muted" htmlFor="p-from">{t("range.from")}</label>
+        <input id="p-from" type="date" value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value })} />
+        <label className="small muted" htmlFor="p-to">{t("range.to")}</label>
+        <input id="p-to" type="date" value={to} min={from} onChange={(e) => e.target.value && set({ to: e.target.value })} />
+        <SearchBox label={t("punches.searchHint")} value={q} onChange={(v) => set({ q: v })} />
+      </div>
       <ErrorNotice error={error} />
       {rows && rows.length === 0 && <p className="muted" style={{ marginTop: "var(--s5)" }}>{t("punches.none")}</p>}
       {rows && rows.length > 0 && (
         <>
-          <div className="table-wrap" style={{ marginTop: "var(--s5)" }}>
+          <div className="table-wrap">
             <table className="responsive">
               <thead><tr><th>{t("punches.time")}</th><th>{t("punches.employee")}</th><th>{t("punches.number")}</th><th>{t("punches.machine")}</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td>{wallClock(r.at, loc, true)}</td>
-                    <td data-label={t("punches.employee")}>{r.employeeId ? <>{r.name || <span className="muted">{t("employees.noName")}</span>}<span className="sub">{r.code}</span></> : <span className="tag warn">{t("punches.notMatched")}</span>}</td>
+                    <td data-label={t("punches.employee")}>{r.employeeId ? <><Link to={`/people/${r.employeeId}?month=${r.at.slice(0, 7)}`}>{r.name || t("employees.noName")}</Link><span className="sub">{r.code}</span></> : <span className="tag warn">{t("punches.notMatched")}</span>}</td>
                     <td data-label={t("punches.number")}>{r.enrolled}</td>
                     <td data-label={t("punches.machine")}>{r.machine}{r.direction && <span className="sub">{r.direction}</span>}</td>
                   </tr>

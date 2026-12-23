@@ -1,10 +1,11 @@
 /** Roles and permissions. Checked in the API; the interface only hides what the API would refuse. */
-export const ROLES = ["admin", "hr", "viewer"] as const;
+export const ROLES = ["admin", "hr", "supervisor", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const PERMISSIONS = [
   "attendance.view",
   "attendance.edit",
+  "attendance.plan",      // the shift roster and leave balances
   "attendance.approve",
   "reports.view",
   "machines.view",
@@ -23,11 +24,13 @@ export type Permission = (typeof PERMISSIONS)[number];
 const BASE: Record<Role, readonly Permission[]> = {
   admin: PERMISSIONS,
   // HR uploads attendance files and matches employees (the manual path must work without an Admin)
-  hr: ["attendance.view", "attendance.edit", "attendance.approve", "reports.view", "machines.view", "punches.import", "employees.manage"],
+  hr: ["attendance.view", "attendance.edit", "attendance.plan", "attendance.approve", "reports.view", "machines.view", "punches.import", "employees.manage"],
+  // a small app: reports, correcting a day, and uploading a file
+  supervisor: ["attendance.view", "attendance.edit", "reports.view", "machines.view", "punches.import"],
   viewer: ["attendance.view", "reports.view", "machines.view"],
 };
 
-/** Salary access is a separate switch per user. It is never available to Viewer. */
+/** Salary access is a separate switch per user. It is never available to Supervisor or Viewer. */
 export function permissionsFor(role: Role, salaryAccess: boolean): Set<Permission> {
   const p = new Set<Permission>(BASE[role]);
   if (role === "hr" && salaryAccess) { p.add("salary.view"); p.add("salary.run"); }
@@ -36,7 +39,7 @@ export function permissionsFor(role: Role, salaryAccess: boolean): Set<Permissio
 }
 
 export function salaryAccessAllowed(role: Role): boolean {
-  return role !== "viewer";
+  return role === "admin" || role === "hr";
 }
 
 /** Password rules: long enough to resist guessing, no composition rules (they push people to weak patterns). */

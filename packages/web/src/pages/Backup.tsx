@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { api, ApiError, uploadFile } from "../api";
+import { api, ApiError, pickerTypes, uploadFile } from "../api";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice } from "../components/ui";
 import { instant, num } from "../format";
@@ -212,7 +212,7 @@ export function Restore({ file, first = false, onCancel }: { file: BackupFile | 
   if (!f) return (
     <div className="stack">
       <p>{t("backup.chooseHelp")}</p>
-      <input ref={input} type="file" accept=".timsbackup" hidden onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
+      <input ref={input} type="file" accept={pickerTypes(".timsbackup")} hidden onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = ""; }} />
       <ErrorNotice error={error} />
       <div className="actions">
         <button className="btn" onClick={() => input.current?.click()} disabled={progress !== null}>{progress !== null ? t("backup.reading", { n: num(Math.round(progress * 100), loc) }) : t("backup.choose")}</button>

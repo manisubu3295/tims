@@ -9,13 +9,13 @@ function Text({ s }: { s: string }) {
   return <>{s.split(/\[\[([\w.]+)\]\]/).map((x, i) => (i % 2 ? <strong key={i}>{t(x).replace(/[.…]$/, "")}</strong> : x))}</>;
 }
 
-interface Section { id: string; needs?: string; title: string; intro?: string; steps?: string[]; notes?: string[] }
+interface Section { id: string; needs?: string; /** only for this role, which then sees no other section */ role?: string; title: string; intro?: string; steps?: string[]; notes?: string[] }
 
 /** The user guide, inside TIMS: works offline, in both languages, and prints as a booklet. */
 export function Guide() {
   const { t, lang } = useI18n();
-  const { can } = useAuth();
-  const sections = ((lang === "ta" ? ta : en) as Section[]).filter((s) => !s.needs || can(s.needs));
+  const { can, simple } = useAuth();
+  const sections = ((lang === "ta" ? ta : en) as Section[]).filter((s) => (simple ? s.role === "supervisor" : !s.role && (!s.needs || can(s.needs))));
   return (
     <section className="guide">
       <div className="page-head">

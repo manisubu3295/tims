@@ -33,3 +33,6 @@ private-key*
 packages/installer/vendor/
 packages/installer/output/
 .dev/
+
+# holds figures from the client's real eSSL file
+/docs/TIMS-Data-Mapping.pdf

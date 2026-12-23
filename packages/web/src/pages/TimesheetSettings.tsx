@@ -498,6 +498,9 @@ function AddPayGroup({ onSaved }: { onSaved: () => void }) {
 
 /* ---------------- Leave types and holidays ---------------- */
 
+const NEW_TYPE = { name: "", paid: true, halfAllowed: true, yearlyDays: "", monthly: false, carry: false, carryMax: "", balanceFrom: today().slice(0, 4) };
+const typeBody = (x: LeaveType) => ({ name: x.name, paid: x.paid, halfAllowed: x.halfAllowed, yearlyDays: x.yearlyDays, accrual: x.accrual, carryMax: x.carryMax, balanceFrom: x.balanceFrom, active: x.active });
+
 export function LeaveSettings() {
   const { t, lang } = useI18n();
   const loc = LOCALE[lang];
@@ -507,7 +510,7 @@ export function LeaveSettings() {
   const [year, setYear] = useState(Number(today().slice(0, 4)));
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [error, setError] = useState<unknown>(null);
-  const [lt, setLt] = useState({ name: "", paid: true, halfAllowed: true, yearlyDays: "" });
+  const [lt, setLt] = useState(NEW_TYPE), [editing, setEditing] = useState<LeaveType | null>(null);
   const [h, setH] = useState({ day: today(), name: "", site: "" });
   const load = useCallback(() => {
     api<{ leaveTypes: LeaveType[] }>("GET", "/settings/leave-types").then((r) => setTypes(r.leaveTypes)).catch(setError);
@@ -524,9 +527,10 @@ export function LeaveSettings() {
           {types.map((x) => (
             <li key={x.id} data-revoked={!x.active || undefined}>
               <span><strong>{x.name}</strong>: {x.paid ? t("day.paid") : t("day.unpaid")}{x.halfAllowed ? `, ${t("leave.halfOk")}` : ""}</span>
-              <span className="sub">{x.yearlyDays === null ? t("leave.noBalance") : t("leave.perYear", { n: x.yearlyDays })}</span>
-              {edit && <button className="btn link small" onClick={async () => { try { await api("PATCH", `/settings/leave-types/${x.id}`, { name: x.name, paid: x.paid, halfAllowed: x.halfAllowed, yearlyDays: x.yearlyDays, active: !x.active }); load(); } catch (e) { setError(e); } }}>
-                {x.active ? t("leave.stopUsing") : t("leave.useAgain")}</button>}
+              <span className="sub">{x.yearlyDays === null ? t("leave.noBalance") : [t("leave.perYear", { n: x.yearlyDays }), x.accrual === "monthly" && t("leave.monthlyShort"), x.carryMax !== null && t("leave.carryShort", { n: x.carryMax })].filter(Boolean).join(", ")}</span>
+              <span className="actions">{edit && x.active && <button className="btn link small" onClick={() => { setEditing(x); setLt({ name: x.name, paid: x.paid, halfAllowed: x.halfAllowed, yearlyDays: x.yearlyDays === null ? "" : String(x.yearlyDays), monthly: x.accrual === "monthly", carry: x.carryMax !== null, carryMax: x.carryMax === null ? "" : String(x.carryMax), balanceFrom: String(x.balanceFrom ?? today().slice(0, 4)) }); }}>{t("leave.change")}</button>}
+              {edit && <button className="btn link small" onClick={async () => { try { await api("PATCH", `/settings/leave-types/${x.id}`, { ...typeBody(x), active: !x.active }); load(); } catch (e) { setError(e); } }}>
+                {x.active ? t("leave.stopUsing") : t("leave.useAgain")}</button>}</span>
             </li>
           ))}
         </ul>
@@ -534,16 +538,27 @@ export function LeaveSettings() {
       {edit && (
         <form className="form" style={{ marginTop: "var(--s5)" }} onSubmit={async (e) => {
           e.preventDefault(); setError(null);
-          try { await api("POST", "/settings/leave-types", { name: lt.name.trim(), paid: lt.paid, halfAllowed: lt.halfAllowed, yearlyDays: lt.yearlyDays === "" ? null : Number(lt.yearlyDays) }); setLt({ ...lt, name: "", yearlyDays: "" }); load(); }
+          const days = lt.yearlyDays === "" ? null : Number(lt.yearlyDays), carry = days !== null && lt.carry;
+          const body = { name: lt.name.trim(), paid: lt.paid, halfAllowed: lt.halfAllowed, yearlyDays: days, accrual: days !== null && lt.monthly ? "monthly" : "yearly", carryMax: carry ? Number(lt.carryMax || 366) : null, balanceFrom: carry ? Number(lt.balanceFrom) : null };
+          try { await (editing ? api("PATCH", `/settings/leave-types/${editing.id}`, { ...body, active: editing.active }) : api("POST", "/settings/leave-types", body)); setLt(NEW_TYPE); setEditing(null); load(); }
           catch (x) { setError(x); }
         }}>
+          {editing && <h3>{t("leave.changing", { name: editing.name })}</h3>}
           <div className="row2">
             <Field label={t("leave.name")} hint={t("leave.nameHint")} value={lt.name} maxLength={60} onChange={(e) => setLt({ ...lt, name: e.target.value })} />
             <Field label={t("leave.yearly")} hint={t("leave.yearlyHint")} type="number" min={0} max={366} step={0.5} value={lt.yearlyDays} onChange={(e) => setLt({ ...lt, yearlyDays: e.target.value })} />
           </div>
           <label className="check"><input type="checkbox" checked={lt.paid} onChange={(e) => setLt({ ...lt, paid: e.target.checked })} /><span>{t("leave.paid")}</span></label>
           <label className="check"><input type="checkbox" checked={lt.halfAllowed} onChange={(e) => setLt({ ...lt, halfAllowed: e.target.checked })} /><span>{t("leave.halfAllowed")}</span></label>
-          <div className="actions"><button className="btn quiet" type="submit" disabled={!lt.name.trim()}>{t("leave.addType")}</button></div>
+          {lt.yearlyDays !== "" && <>
+            <label className="check"><input type="checkbox" checked={lt.monthly} onChange={(e) => setLt({ ...lt, monthly: e.target.checked })} /><span>{t("leave.monthly")}</span></label>
+            <label className="check"><input type="checkbox" checked={lt.carry} onChange={(e) => setLt({ ...lt, carry: e.target.checked })} /><span>{t("leave.carry")}</span></label>
+            {lt.carry && <div className="row2">
+              <Field label={t("leave.carryMax")} hint={t("leave.carryMaxHint")} type="number" min={0} max={366} step={0.5} value={lt.carryMax} onChange={(e) => setLt({ ...lt, carryMax: e.target.value })} />
+              <Field label={t("leave.balanceFrom")} hint={t("leave.balanceFromHint")} type="number" min={2000} max={2100} value={lt.balanceFrom} onChange={(e) => setLt({ ...lt, balanceFrom: e.target.value })} />
+            </div>}
+          </>}
+          <div className="actions"><button className="btn quiet" type="submit" disabled={!lt.name.trim()}>{t(editing ? "leave.saveType" : "leave.addType")}</button>{editing && <button type="button" className="btn quiet" onClick={() => { setEditing(null); setLt(NEW_TYPE); }}>{t("common.cancel")}</button>}</div>
         </form>
       )}
 

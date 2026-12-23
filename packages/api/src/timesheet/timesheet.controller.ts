@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from "@nestjs/common";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { BLOCKING, DEFAULT_TENANT_ID, addDays, periodsBetween, type DayStatus } from "@tims/domain";
 import { PG_POOL } from "../tokens";
@@ -7,13 +7,14 @@ import { AppError, parse } from "../errors";
 import { CurrentUser, Needs } from "../auth/guard";
 import type { SessionUser } from "../auth/session";
 import { auditSql } from "../audit.service";
+import { leaveBalances } from "./leave";
 import { TimesheetService, type EmployeeView } from "./timesheet.service";
 
 const Id = z.uuid();
-const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), "not a date");
+export const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), "not a date");
 const Reason = z.string().trim().min(1).max(300);
 const STATUSES = ["present", "half_day", "absent", "exception", "waiting", "weekly_off", "holiday", "leave", "not_employed"] as const;
-const Range = z.object({ from: Day, to: Day }).refine((r) => r.from <= r.to && days(r.from, r.to) <= 62, { message: "range too long", path: ["to"] });
+export const Range = z.object({ from: Day, to: Day }).refine((r) => r.from <= r.to && days(r.from, r.to) <= 62, { message: "range too long", path: ["to"] });
 
 function days(a: string, b: string) { return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000) + 1; }
 
@@ -21,6 +22,48 @@ function days(a: string, b: string) { return Math.round((Date.parse(`${b}T00:00:
 export function localToday(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Narrow a list to a department and a site; "-" means people with none. */
+export const Group = { department: z.string().trim().max(80).optional(), site: z.string().trim().max(80).optional() };
+export function inGroup(e: { department: string | null; site: string | null }, g: { department?: string; site?: string }): boolean {
+  const same = (have: string | null, want?: string) => !want || (want === "-" ? !have?.trim() : have?.trim().toLowerCase() === want.toLowerCase());
+  return same(e.department, g.department) && same(e.site, g.site);
+}
+
+/** Runs of absent working days. Weekly offs and holidays in between neither count nor end a run. */
+export function absentRuns(days: { date: string; status: DayStatus }[]): { from: string; to: string; days: number }[] {
+  const out: { from: string; to: string; days: number }[] = [];
+  let open = false;
+  for (const d of days) {
+    if (d.status === "absent") {
+      const last = out.at(-1);
+      if (open && last) { last.to = d.date; last.days++; } else out.push({ from: d.date, to: d.date, days: 1 });
+      open = true;
+    } else if (d.status !== "weekly_off" && d.status !== "holiday") open = false;
+  }
+  return out;
+}
+
+const SORTS = ["code", "name", "department", "in", "out", "hours", "late", "ot"] as const;
+/** Employees in the chosen order; people with nothing to compare always come last. */
+function sortViews(list: EmployeeView[], by: (typeof SORTS)[number], desc: boolean): EmployeeView[] {
+  const sum = (v: EmployeeView, k: "payableMinutes" | "lateMinutes" | "otMinutes") => v.days.reduce((a, d) => a + d[k], 0) || null;
+  const key = (v: EmployeeView): string | number | null => {
+    switch (by) {
+      case "code": return v.employee.code.toLowerCase();
+      case "name": return v.employee.name.toLowerCase() || null;
+      case "department": return v.employee.department?.toLowerCase() || null;
+      case "in": return v.days[0]?.firstIn ?? null;
+      case "out": return v.days[0]?.lastOut ?? null;
+      case "hours": return sum(v, "payableMinutes");
+      case "late": return sum(v, "lateMinutes");
+      case "ot": return sum(v, "otMinutes");
+    }
+  };
+  const cmp = (a: string | number, b: string | number) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true }));
+  return list.map((v) => ({ v, k: key(v) })).sort((a, b) =>
+    a.k === null || b.k === null ? Number(a.k === null) - Number(b.k === null) : (desc ? -1 : 1) * cmp(a.k, b.k)).map((x) => x.v);
 }
 
 export function totals(v: EmployeeView) {
@@ -54,12 +97,16 @@ export class TimesheetController {
   async list(@Query() query: unknown) {
     const q = parse(z.object({
       from: Day, to: Day, q: z.string().trim().max(80).default(""), status: z.enum([...STATUSES, "late", "ot", "problem"]).optional(),
+      ...Group, shiftId: Id.optional(), sort: z.enum(SORTS).optional(), dir: z.enum(["asc", "desc"]).default("asc"),
       page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(200).default(50),
     }), query);
     parse(Range, q);
-    const { views } = await this.ts.compute(q.from, q.to);
-    const counts: Record<string, number> = {};
+    const all = (await this.ts.compute(q.from, q.to)).views;
+    // the counts beside each status belong to the chosen group, so they always add up to the list
+    const views = all.filter((v) => inGroup(v.employee, q) && (!q.shiftId || v.days.some((d) => d.shiftIds.includes(q.shiftId!))));
+    const counts: Record<string, number> = {}, now = localToday();
     for (const v of views) for (const d of v.days) {
+      if (d.status === "waiting" && d.date > now) continue;        // days still to come are not waiting for anyone
       counts[d.status] = (counts[d.status] ?? 0) + 1;
       if (d.lateMinutes > 0) counts.late = (counts.late ?? 0) + 1;
       if (d.otMinutes > 0) counts.ot = (counts.ot ?? 0) + 1;
@@ -70,7 +117,7 @@ export class TimesheetController {
       (!q.status || v.days.some((d) =>
         q.status === "late" ? d.lateMinutes > 0 : q.status === "ot" ? d.otMinutes > 0 :
         q.status === "problem" ? d.status === "exception" || d.status === "waiting" : d.status === q.status));
-    const hit = views.filter(match);
+    const hit = q.sort ? sortViews(views.filter(match), q.sort, q.dir === "desc") : views.filter(match);
     const page = hit.slice((q.page - 1) * q.pageSize, q.page * q.pageSize);
     return {
       from: q.from, to: q.to, total: hit.length, page: q.page, pageSize: q.pageSize, counts,
@@ -131,7 +178,7 @@ export class TimesheetController {
     const items = [];
     for (const v of views) for (const d of v.days) {
       if (!d.exceptions.length || d.locked) continue;
-      items.push({ employee: pick(v.employee), date: d.date, status: d.status, exceptions: d.exceptions, punches: d.punches,
+      items.push({ employee: pick(v.employee), date: d.date, status: d.status, exceptions: d.exceptions, punches: d.punches, shiftIds: d.shiftIds,
         blocking: d.exceptions.some((e) => (BLOCKING as readonly string[]).includes(e.code)) });
     }
     items.sort((a, b) => Number(b.blocking) - Number(a.blocking) || (a.date < b.date ? -1 : a.date > b.date ? 1 : a.employee.code.localeCompare(b.employee.code)));
@@ -152,7 +199,51 @@ export class TimesheetController {
     for (const v of recent.views) for (const d of v.days) if (d.status === "exception" && !d.locked) problems++;
     return { date: today, employees: views.length, counts: c, problemsThisWeek: problems, problemsFrom: weekFrom };
   }
+
+  /** Home: the last two weeks day by day, each department on the last day, and the people to follow up. */
+  @Get("overview") @Needs("attendance.view")
+  async overview(@Query() query: unknown) {
+    const { date = localToday() } = parse(z.object({ date: Day.optional() }), query);
+    const from = addDays(date, -13);
+    const { views } = await this.ts.compute(from, date);
+    const empty = () => ({ employees: 0, present: 0, late: 0, absent: 0, leave: 0, off: 0, exception: 0, waiting: 0 });
+    const add = (c: ReturnType<typeof empty>, d: EmployeeView["days"][number]) => {
+      if (d.status === "not_employed") return;
+      c.employees++;
+      if (d.status === "present" || d.status === "half_day") { c.present++; if (d.lateMinutes > 0) c.late++; }
+      else if (d.status === "weekly_off" || d.status === "holiday") c.off++;
+      else c[d.status]++;
+    };
+    const days = Array.from({ length: 14 }, (_, i) => ({ date: addDays(from, i), ...empty() }));
+    const byDate = new Map(days.map((d) => [d.date, d]));
+    const departments = new Map<string, { name: string } & ReturnType<typeof empty>>();
+    const late = [], absent = [];
+    let otMinutes = 0, otWaiting = 0;
+    for (const v of views) {
+      for (const d of v.days) {
+        const c = byDate.get(d.date);
+        if (c) add(c, d);
+        if (d.otMinutes > 0) { otMinutes += d.otMinutes; if (d.otApprovedMinutes === null && !d.locked) otWaiting++; }
+      }
+      const last = v.days.at(-1);
+      if (!last || last.date !== date || last.status === "not_employed") continue;
+      const name = v.employee.department?.trim() ?? "", k = name.toLowerCase();
+      const dep = departments.get(k) ?? { name, ...empty() };
+      departments.set(k, dep);
+      add(dep, last);
+      if (last.lateMinutes > 0) late.push({ employee: pick(v.employee), firstIn: last.firstIn, lateMinutes: last.lateMinutes, lateDays: v.days.filter((d) => d.lateMinutes > 0).length });
+      const run = absentRuns(v.days).at(-1);
+      if (last.status === "absent" && run) absent.push({ employee: pick(v.employee), since: run.from, days: run.days });
+    }
+    late.sort((a, b) => b.lateMinutes - a.lateMinutes);
+    absent.sort((a, b) => b.days - a.days);
+    return { date, days, departments: [...departments.values()].sort((a, b) => Number(!a.name) - Number(!b.name) || a.name.localeCompare(b.name)),
+      late: late.slice(0, 6), absent: absent.slice(0, 6), lateTotal: late.length, absentTotal: absent.length, otMinutes, otWaiting };
+  }
 }
+
+/** Overtime is money: correcting a day is not enough to approve it. */
+function mayApprove(me: SessionUser) { if (!me.permissions.includes("attendance.approve")) throw new AppError("not_allowed", 403); }
 
 @Controller("corrections")
 export class CorrectionsController {
@@ -170,6 +261,7 @@ export class CorrectionsController {
       z.object({ kind: z.literal("approve_ot"), otMinutes: z.number().int().min(0).max(1440) }),
       z.object({ kind: z.literal("accept") }),
     ]).and(z.object({ employeeId: Id, day: Day, reason: Reason })), body);
+    if (b.kind === "approve_ot") mayApprove(me);
     await this.ts.assertOpen(this.pool, b.employeeId, b.day);
     const emp = await this.pool.query("SELECT 1 FROM employee WHERE id = $1 AND tenant_id = $2", [b.employeeId, DEFAULT_TENANT_ID]);
     if (!emp.rowCount) throw new AppError("not_found", 404);
@@ -203,13 +295,66 @@ export class CorrectionsController {
   async revoke(@CurrentUser() me: SessionUser, @Param("id") idRaw: string, @Body() body: unknown) {
     const id = parse(Id, idRaw);
     const { reason } = parse(z.object({ reason: Reason }), body);
-    const c = (await this.pool.query(`SELECT employee_id, to_char(day, 'YYYY-MM-DD') "day", revoked_at FROM correction WHERE id = $1`, [id])).rows[0];
+    const c = (await this.pool.query(`SELECT employee_id, kind, to_char(day, 'YYYY-MM-DD') "day", revoked_at FROM correction WHERE id = $1`, [id])).rows[0];
     if (!c) throw new AppError("not_found", 404);
     if (c.revoked_at) throw new AppError("already_revoked", 409);
+    if (c.kind === "approve_ot") mayApprove(me);
     await this.ts.assertOpen(this.pool, c.employee_id, c.day);
     await this.pool.query("UPDATE correction SET revoked_at = now(), revoked_by = $2 WHERE id = $1", [id, me.id]);
     await auditSql(this.pool, "attendance.correction_withdrawn", me, { type: "employee", id: c.employee_id }, { day: c.day, correctionId: id });
     return { ok: true };
+  }
+
+  /** One change to many days: add each day's missing punch, mark the days, or accept them. All are saved, or none. */
+  @Post("bulk") @Needs("attendance.edit") @HttpCode(201)
+  async bulk(@CurrentUser() me: SessionUser, @Body() body: unknown) {
+    const Item = z.object({ employeeId: Id, day: Day });
+    const At = z.string().regex(/^\d{4}-\d{2}-\d{2} ([01]\d|2[0-3]):[0-5]\d$/).transform((s) => `${s}:00`);
+    const b = parse(z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("add_punch"), items: z.array(Item.extend({ punchAt: At, direction: z.enum(["in", "out"]).nullable().default(null) })).min(1).max(1000), reason: Reason }),
+      z.object({ kind: z.literal("set_status"), status: z.enum(["present", "half_day", "absent"]), items: z.array(Item).min(1).max(1000), reason: Reason }),
+      z.object({ kind: z.literal("accept"), items: z.array(Item).min(1).max(1000), reason: Reason }),
+    ]), body);
+    if (new Set(b.items.map((i) => `${i.employeeId}|${i.day}`)).size !== b.items.length) throw new AppError("validation_failed", 400, [{ field: "items", problem: "repeated_day" }]);
+    const punches = b.kind === "add_punch" ? b.items : null;
+    if (punches?.some((i) => i.punchAt.slice(0, 10) < addDays(i.day, -1) || i.punchAt.slice(0, 10) > addDays(i.day, 1))) throw new AppError("validation_failed", 400, [{ field: "punchAt", problem: "far_from_day" }]);
+    return this.tx(async (c) => {
+      const ids = [...new Set(b.items.map((i) => i.employeeId))];
+      if ((await c.query("SELECT 1 FROM employee WHERE tenant_id = $1 AND id = ANY($2)", [DEFAULT_TENANT_ID, ids])).rowCount !== ids.length) throw new AppError("not_found", 404);
+      await this.ts.assertAllOpen(c, b.items);
+      const r = await c.query(
+        `INSERT INTO correction (employee_id, day, kind, punch_at, direction, status, reason, created_by)
+         SELECT e, d, $5, p, x, $6, $7, $8 FROM unnest($1::uuid[], $2::date[], $3::timestamp[], $4::text[]) t(e, d, p, x) RETURNING id`,
+        [b.items.map((i) => i.employeeId), b.items.map((i) => i.day), b.items.map((_, n) => punches?.[n]!.punchAt ?? null), b.items.map((_, n) => punches?.[n]!.direction ?? null),
+         b.kind, b.kind === "set_status" ? b.status : null, b.reason, me.id]);
+      await auditSql(c, "attendance.bulk_corrected", me, null, { kind: b.kind, days: b.items.length, people: ids.length });
+      return { ids: r.rows.map((x) => x.id as string) };
+    });
+  }
+
+  /** Take back a change made to many days. Any already withdrawn are left as they are. */
+  @Post("bulk-revoke") @Needs("attendance.edit") @HttpCode(200)
+  async bulkRevoke(@CurrentUser() me: SessionUser, @Body() body: unknown) {
+    const b = parse(z.object({ ids: z.array(Id).min(1).max(1000), reason: Reason }), body);
+    return this.tx(async (c) => {
+      const rows = (await c.query(`SELECT c.id, c.kind, c.employee_id "employeeId", to_char(c.day, 'YYYY-MM-DD') "day" FROM correction c JOIN employee e ON e.id = c.employee_id
+        WHERE e.tenant_id = $1 AND c.id = ANY($2) AND c.revoked_at IS NULL FOR UPDATE OF c`, [DEFAULT_TENANT_ID, b.ids])).rows;
+      if (!rows.length) throw new AppError("already_revoked", 409);
+      if (rows.some((r) => r.kind === "approve_ot")) mayApprove(me);
+      await this.ts.assertAllOpen(c, rows);
+      await c.query("UPDATE correction SET revoked_at = now(), revoked_by = $2 WHERE id = ANY($1)", [rows.map((r) => r.id), me.id]);
+      await auditSql(c, "attendance.bulk_withdrawn", me, null, { days: rows.length });
+      return { withdrawn: rows.length };
+    });
+  }
+
+  private async tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
+    const c = await this.pool.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT pg_advisory_xact_lock_shared(hashtext('tims.period_lock'))");       // no period is locked while we write
+      const r = await fn(c); await c.query("COMMIT"); return r;
+    } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
   }
 
   /** Approve overtime for many days at once (each still gets the reason). */
@@ -265,16 +410,27 @@ export class LeaveController {
     return { ok: true };
   }
 
-  /** Simple yearly balance: allowance minus days taken in the calendar year. */
+  /** Balances for a calendar year: carried in, credited, changed by HR, taken and left. */
   @Get("balances") @Needs("attendance.view")
   async balances(@Query() query: unknown) {
     const q = parse(z.object({ employeeId: Id, year: z.coerce.number().int().min(2000).max(2100) }), query);
+    const balances = (await leaveBalances(this.pool, [q.employeeId], q.year, localToday())).get(q.employeeId);
+    if (!balances) throw new AppError("not_found", 404);
     const r = await this.pool.query(
-      `SELECT t.id "typeId", t.name, t.paid, t.yearly_days::float "yearlyDays",
-              coalesce(sum(CASE WHEN l.half THEN 0.5 ELSE 1 END), 0)::float taken
-         FROM leave_type t LEFT JOIN leave_entry l ON l.type_id = t.id AND l.employee_id = $2 AND extract(year FROM l.day) = $3
-        WHERE t.tenant_id = $1 AND t.active GROUP BY t.id ORDER BY lower(t.name)`, [DEFAULT_TENANT_ID, q.employeeId, q.year]);
-    return { balances: r.rows.map((x) => ({ ...x, left: x.yearlyDays === null ? null : x.yearlyDays - x.taken })) };
+      `SELECT a.id, t.name "type", a.days::float days, a.reason, u.display_name "byName", a.created_at "createdAt" FROM leave_adjustment a
+         JOIN leave_type t ON t.id = a.type_id JOIN app_user u ON u.id = a.created_by WHERE a.employee_id = $1 AND a.year = $2 ORDER BY a.created_at`, [q.employeeId, q.year]);
+    return { balances, adjustments: r.rows };
+  }
+
+  /** An opening balance, or a change to a balance. A wrong one is put right by another, so the history stays. */
+  @Post("adjust") @Needs("attendance.plan") @HttpCode(201)
+  async adjust(@CurrentUser() me: SessionUser, @Body() body: unknown) {
+    const b = parse(z.object({ employeeId: Id, typeId: Id, year: z.number().int().min(2000).max(2100), days: z.number().min(-366).max(366).multipleOf(0.5).refine((n) => n !== 0), reason: Reason }), body);
+    const ok = await this.pool.query("SELECT 1 FROM employee e, leave_type t WHERE e.id = $1 AND t.id = $2 AND e.tenant_id = $3 AND t.tenant_id = $3 AND t.active AND t.yearly_days IS NOT NULL", [b.employeeId, b.typeId, DEFAULT_TENANT_ID]);
+    if (!ok.rowCount) throw new AppError("not_found", 404);
+    const r = await this.pool.query("INSERT INTO leave_adjustment (employee_id, type_id, year, days, reason, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id", [b.employeeId, b.typeId, b.year, b.days, b.reason, me.id]);
+    await auditSql(this.pool, "leave.adjusted", me, { type: "employee", id: b.employeeId }, { year: b.year, days: b.days });
+    return { id: r.rows[0].id };
   }
 }
 

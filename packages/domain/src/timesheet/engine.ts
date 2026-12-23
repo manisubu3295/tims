@@ -266,7 +266,7 @@ export function calculate(input: EmployeeInput): EmployeeResult {
   if (!input.days.length) return { employeeId: input.employeeId, days: [], weeks: [] };
   // one context day each side so night shifts and early punches land on the right day
   const first = input.days[0]!, last = input.days[input.days.length - 1]!;
-  const days: DayInput[] = [{ ...first, date: addDays(first.date, -1), override: null }, ...input.days, { ...last, date: addDays(last.date, 1), override: null }];
+  const days: DayInput[] = [input.before ?? { ...first, date: addDays(first.date, -1), override: null }, ...input.days, input.after ?? { ...last, date: addDays(last.date, 1), override: null }];
   // a shift chosen by HR for one day replaces the plan
   const punches = input.punches.map((p) => ({ p, s: toSec(p.at) })).sort((a, b) => a.s - b.s);
   const slots = buildSlots(days, punches);

@@ -12,6 +12,7 @@ export function useErrorText() {
     const vars: Record<string, string> = {};
     if (typeof d.until === "string") vars.time = new Date(d.until).toLocaleTimeString(LOCALE[lang], { hour: "2-digit", minute: "2-digit" });
     if (typeof d.reference === "string") vars.reference = d.reference;
+    else if (err.code === "unexpected") vars.reference = `HTTP ${err.status}`;   // never an empty {reference}
     const key = `errors.${err.code}`;
     return hasKey(key) ? t(key, vars) : t("errors.unexpected", { reference: err.code });
   };

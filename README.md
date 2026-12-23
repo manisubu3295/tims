@@ -14,7 +14,7 @@ pnpm build
 pnpm test
 pnpm dev:api                                      # http://127.0.0.1:55480 (serves packages/web/dist)
 pnpm dev:web                                      # Vite on :5173 with /api proxied
-pnpm installer                                    # packages/installer/output/dist/Setup.exe
+pnpm installer                                    # packages/installer/output/dist/tims-setup.exe
 ```
 
 Never put client data in this repository: `*.mdb`, `*.accdb`, `*.bak`, `*.sql` (outside migrations) are git-ignored.

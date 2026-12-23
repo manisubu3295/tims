@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import {
   DEFAULT_TENANT_ID, addDays, assignmentFor, directionOf, planFor, resolveRules,
   type AssignmentRow, type BreakRule, type DayInput, type DayOverride, type EmployeeInput, type LeaveDay, type Pairing,
-  type PunchIn, type RuleRow, type Shift,
+  type PunchIn, type RuleRow, type Rules, type Shift,
 } from "@tims/domain";
 
 type Db = Pool | PoolClient;
@@ -83,6 +83,10 @@ export interface Loaded {
   inputs: Map<string, EmployeeInput>;
   /** HR's live corrections per employee and day, for the detail view */
   corrections: Map<string, Correction[]>;
+  /** days planned on the roster, by "employee|day": the shift, or null for a day off */
+  roster: Map<string, string | null>;
+  /** for those days, what they would be without the plan */
+  usual: Map<string, { off: boolean; shiftIds: string[] }>;
 }
 
 /** Everything the engine needs for these employees and days. Punches run one day either side of the range. */
@@ -92,7 +96,7 @@ export async function loadInputs(db: Db, from: string, to: string, ids?: string[
   const empIds = employees.map((e) => e.id);
   const pFrom = `${addDays(from, -1)} 00:00:00`, pTo = `${addDays(to, 2)} 00:00:00`;
 
-  const [punchRows, corrRows, leaveRows, complete] = await Promise.all([
+  const [punchRows, corrRows, leaveRows, complete, rosterRows] = await Promise.all([
     db.query(`SELECT x.employee_id "employeeId", p.id::text id, to_char(p.punch_at, 'YYYY-MM-DD HH24:MI:SS') "at", p.machine_id "machineId",
                      p.direction, m.pairing
                 FROM enrolment x JOIN machine m ON m.source_id = x.source_id AND m.status = 'included'
@@ -105,10 +109,11 @@ export async function loadInputs(db: Db, from: string, to: string, ids?: string[
     db.query(`SELECT l.employee_id "employeeId", ${day("l.day")} "day", l.type_id "typeId", t.name, t.paid, l.half
                 FROM leave_entry l JOIN leave_type t ON t.id = l.type_id WHERE l.employee_id = ANY($1) AND l.day BETWEEN $2 AND $3`, [empIds, from, to]),
     completeUntilFor(db, empIds, to),
+    loadRoster(db, empIds, addDays(from, -1), addDays(to, 1)),
   ]);
 
   const punches = new Map<string, RawPunch[]>();
-  for (const p of punchRows.rows as RawPunch[]) punches.set(p.employeeId, [...(punches.get(p.employeeId) ?? []), p]);
+  for (const p of punchRows.rows as RawPunch[]) { const l = punches.get(p.employeeId); if (l) l.push(p); else punches.set(p.employeeId, [p]); }
   const corrections = new Map<string, Correction[]>();
   for (const c of corrRows.rows as Correction[]) corrections.set(c.employeeId, [...(corrections.get(c.employeeId) ?? []), c]);
   const leave = new Map<string, LeaveDay>();
@@ -117,7 +122,7 @@ export async function loadInputs(db: Db, from: string, to: string, ids?: string[
   const dates: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) dates.push(d);
 
-  const inputs = new Map<string, EmployeeInput>();
+  const inputs = new Map<string, EmployeeInput>(), usual: Loaded["usual"] = new Map();
   for (const e of employees) {
     const who = { id: e.id, site: e.site, department: e.department };
     const mine = corrections.get(e.id) ?? [];
@@ -126,12 +131,12 @@ export async function loadInputs(db: Db, from: string, to: string, ids?: string[
     const raw = (punches.get(e.id) ?? []).filter((p) => !ignored.has(p.id));
     const pIn: PunchIn[] = raw.map((p) => ({ id: p.id, at: p.at, machineId: p.machineId, direction: directionOf(p.direction), pairing: p.pairing }));
     // a punch HR adds takes the pairing of the nearest real punch, so the day is not "mixed"
-    const usual = mostCommon(raw.map((p) => p.pairing)) ?? "first_last";
+    const usualPairing = mostCommon(raw.map((p) => p.pairing)) ?? "first_last";
     for (const c of mine.filter((x) => x.kind === "add_punch")) {
       const near = nearest(raw, c.punchAt!);
-      pIn.push({ id: `c:${c.id}`, at: c.punchAt!, machineId: null, direction: c.direction, pairing: near?.pairing ?? usual, added: true });
+      pIn.push({ id: `c:${c.id}`, at: c.punchAt!, machineId: null, direction: c.direction, pairing: near?.pairing ?? usualPairing, added: true });
     }
-    const days: DayInput[] = dates.map((d) => {
+    const dayOf = (d: string): DayInput => {
       const shiftFix = latest(d, "set_shift");
       const status = latest(d, "set_status"), ot = latest(d, "approve_ot"), accept = latest(d, "accept");
       const override: DayOverride | null = status || ot || accept || shiftFix ? {
@@ -139,19 +144,36 @@ export async function loadInputs(db: Db, from: string, to: string, ids?: string[
         ...(accept ? { acceptExceptions: true } : {}), ...(shiftFix ? { shiftId: shiftFix.shiftId! } : {}),
       } : null;
       const hol = s.holidays.find((h) => h.day === d && (!h.site || (e.site && h.site.toLowerCase() === e.site.toLowerCase())));
+      if (rosterRows.has(`${e.id}|${d}`)) {
+        const plan = planFor(assignmentFor(s.assignments, who, d), s.shifts, d);
+        usual.set(`${e.id}|${d}`, { off: resolveRules(s.rules, who, d).weeklyOffDays.includes(new Date(`${d}T00:00:00Z`).getUTCDay()), shiftIds: plan.kind === "fixed" ? plan.shifts.map((x) => x.id) : [] });
+      }
       return {
         date: d,
-        rules: resolveRules(s.rules, who, d),
-        plan: planFor(assignmentFor(s.assignments, who, d), s.shifts, d, shiftFix?.shiftId),
+        rules: rosterRules(resolveRules(s.rules, who, d), d, rosterRows.get(`${e.id}|${d}`)),
+        plan: planFor(assignmentFor(s.assignments, who, d), s.shifts, d, shiftFix?.shiftId ?? rosterRows.get(`${e.id}|${d}`)),
         holiday: hol ? { name: hol.name } : null,
         leave: leave.get(`${e.id}|${d}`) ?? null,
         completeUntil: complete.get(e.id) ?? null,
         override,
       };
-    });
-    inputs.set(e.id, { employeeId: e.id, joinedOn: e.joinedOn, leftOn: e.leftOn, days, punches: pIn });
+    };
+    inputs.set(e.id, { employeeId: e.id, joinedOn: e.joinedOn, leftOn: e.leftOn, days: dates.map(dayOf), before: dayOf(addDays(from, -1)), after: dayOf(addDays(to, 1)), punches: pIn });
   }
-  return { employees, inputs, corrections };
+  return { employees, inputs, corrections, roster: rosterRows, usual };
+}
+
+/** Planned days by "employee|day": the shift, or null for a day off. */
+export async function loadRoster(db: Db, ids: string[], from: string, to: string): Promise<Map<string, string | null>> {
+  const r = await db.query(`SELECT employee_id e, ${day("day")} d, shift_id s FROM roster_day WHERE employee_id = ANY($1) AND day BETWEEN $2 AND $3`, [ids, from, to]);
+  return new Map(r.rows.map((x) => [`${x.e}|${x.d}`, x.s]));
+}
+
+/** The roster decides whether its day is a day off: a planned shift on a Sunday is a working day, a planned day off is a weekly off. */
+export function rosterRules(rules: Rules, d: string, planned: string | null | undefined): Rules {
+  if (planned === undefined) return rules;
+  const dow = new Date(`${d}T00:00:00Z`).getUTCDay(), others = rules.weeklyOffDays.filter((x) => x !== dow);
+  return { ...rules, weeklyOffDays: planned === null ? [...others, dow] : others };
 }
 
 /**

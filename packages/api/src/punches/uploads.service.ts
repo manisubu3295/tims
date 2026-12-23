@@ -1,7 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { Pool, PoolClient } from "pg";
-import { createHash } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { stat, truncate, writeFile } from "node:fs/promises";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Transform, type Readable } from "node:stream";
@@ -111,6 +112,59 @@ export class UploadsService {
     return ins.rows[0]!;
   }
 
+  /** Large files arrive in parts: some connections in front of TIMS refuse one large request. */
+  private receiving = new Map<string, { by: string; busy: boolean; at: number }>();
+
+  async begin(me: SessionUser): Promise<{ id: string }> {
+    const id = randomUUID();
+    await writeFile(join(this.dir, `${id}.part`), "");
+    this.receiving.set(id, { by: me.id, busy: false, at: Date.now() });
+    return { id };
+  }
+
+  private incoming(me: SessionUser, id: string) {
+    const r = this.receiving.get(id);
+    if (!r || r.by !== me.id) throw new AppError("upload_expired", 410);
+    if (r.busy) throw new AppError("upload_interrupted", 409);
+    return r;
+  }
+
+  /** Writes one part at its place. Sending the same part again is safe: whatever follows its start is written anew. */
+  async part(me: SessionUser, id: string, offset: number, body: Readable): Promise<{ received: number }> {
+    const r = this.incoming(me, id), file = join(this.dir, `${id}.part`);
+    r.busy = true; r.at = Date.now();
+    try {
+      const have = (await stat(file)).size;
+      if (offset > have) throw new AppError("upload_interrupted", 409, { received: have });
+      await truncate(file, offset);
+      let size = offset;
+      const meter = new Transform({
+        transform(chunk: Buffer, _e, cb) {
+          size += chunk.length;
+          cb(size > MAX_FILE_BYTES ? new AppError("file_too_large", 413, { maxMb: MAX_FILE_BYTES / 1048576 }) : null, chunk);
+        },
+      });
+      await pipeline(body, meter, createWriteStream(file, { flags: "r+", start: offset }));
+      return { received: size };
+    } catch (e) {
+      if (e instanceof AppError && e.code === "file_too_large") { this.receiving.delete(id); rmSync(file, { force: true }); }
+      throw e instanceof AppError ? e : new AppError("upload_interrupted", 400);
+    } finally { r.busy = false; }
+  }
+
+  /** All parts are here: check the size, then treat it as any uploaded file. */
+  async finish(me: SessionUser, id: string, size: number, fileName: string): Promise<UploadRow> {
+    const r = this.incoming(me, id), file = join(this.dir, `${id}.part`);
+    r.busy = true;
+    try {
+      const have = (await stat(file)).size;
+      if (have !== size) throw new AppError("upload_interrupted", 409, { received: have });
+      const u = await this.store(me, createReadStream(file), fileName);
+      this.receiving.delete(id); rmSync(file, { force: true, maxRetries: 5, retryDelay: 100 });
+      return u;
+    } finally { r.busy = false; }
+  }
+
   private async upload(q: Q, me: SessionUser, id: string, lock = false): Promise<UploadRow> {
     const r = await q.query<UploadRow>(`SELECT * FROM upload WHERE id = $1 AND tenant_id = $2 ${lock ? "FOR UPDATE" : ""}`, [id, DEFAULT_TENANT_ID]);
     const u = r.rows[0];
@@ -146,6 +200,7 @@ export class UploadsService {
     const old = await this.pool.query<{ id: string; stored_name: string }>(
       "DELETE FROM upload WHERE imported_at IS NULL AND created_at < now() - interval '1 day' RETURNING id, stored_name");
     for (const u of old.rows) rmSync(join(this.dir, u.stored_name), { force: true });
+    for (const [id, r] of this.receiving) if (!r.busy && Date.now() - r.at > 3_600_000) this.receiving.delete(id);
     const known = new Set((await this.pool.query<{ stored_name: string }>("SELECT stored_name FROM upload WHERE imported_at IS NULL")).rows.map((r) => r.stored_name));
     for (const f of readdirSync(this.dir)) {
       const p = join(this.dir, f);

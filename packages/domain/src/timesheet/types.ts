@@ -114,6 +114,9 @@ export interface EmployeeInput {
   joinedOn: string | null;
   leftOn: string | null;
   days: DayInput[];           // the dates to report, in order, whole weeks for weekly overtime
+  /** the days just before and after, with their own shifts; without them the first and last day's plan is assumed */
+  before?: DayInput;
+  after?: DayInput;
   punches: PunchIn[];         // including at least one day before the first date and after the last
 }
 

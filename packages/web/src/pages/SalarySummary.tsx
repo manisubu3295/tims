@@ -11,7 +11,7 @@ import { ReportTable } from "./Reports";
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 interface Sums { employees: number; gross: string; deductions: string; net: string }
-interface Summary { company: string; runs: (Sums & { id: string; payGroup: string; from: string; to: string; payDay: string; paid: number })[]; months: (Sums & { month: string })[] }
+interface Summary { company: string; address: string; runs: (Sums & { id: string; payGroup: string; from: string; to: string; payDay: string; paid: number })[]; months: (Sums & { month: string })[] }
 
 function summaryTable(s: Summary, by: "run" | "month", from: string, to: string, t: T, loc: string): Table {
   const amounts = [t("salary.gross"), t("salary.deductions"), t("salary.net")].map((label) => ({ label, kind: "number" as const }));
@@ -20,7 +20,7 @@ function summaryTable(s: Summary, by: "run" | "month", from: string, to: string,
   const text = (label: string) => ({ label, kind: "text" as const }), n = (label: string) => ({ label, kind: "number" as const });
   const m = (x: string) => monthName(`${x}-01`, loc);
   return {
-    title: t("summary.title"), subtitle: `${s.company}. ${from === to ? m(from) : t("reports.range", { from: m(from), to: m(to) })}`,
+    title: t("summary.title"), address: s.address || undefined, subtitle: `${s.company}. ${from === to ? m(from) : t("reports.range", { from: m(from), to: m(to) })}`,
     columns: by === "run" ? [text(t("approve.period")), text(t("approve.payGroup")), text(t("salary.payDay")), n(t("summary.people")), ...amounts] : [text(t("summary.month")), n(t("summary.people")), ...amounts],
     rows: [
       ...(by === "run" ? s.runs.map((r): Cell[] => [`${day(r.from, loc)} – ${day(r.to, loc)}`, r.payGroup, day(r.payDay, loc), r.employees, r.gross, r.deductions, r.net])
@@ -76,7 +76,7 @@ export function PrintSummary() {
   useEffect(() => { if (!s) return; document.body.dataset.ready = "1"; if (!window.timsDesktop && !p.has("noprint")) setTimeout(() => window.print(), 300); }, [s, p]);
   const table = s && summaryTable(s, p.get("by") === "month" ? "month" : "run", from, to, t, loc);
   return <main className="print-page" id="main"><style>{"@page { size: A4 portrait; margin: 12mm; }"}</style><ErrorNotice error={error} />
-    {table && <><header><h1>{table.title}</h1><p>{table.subtitle}</p></header><ReportTable table={table} /></>}</main>;
+    {table && <><header><h1>{table.title}</h1><p>{table.subtitle}</p>{table.address && <p>{table.address}</p>}</header><ReportTable table={table} /></>}</main>;
 }
 
 interface Col { key: string; label: string }
@@ -142,6 +142,6 @@ export function payrollTable(r: Register, cols: Col[], t: T, _loc: string): { ta
       default: return null;
     }
   };
-  return { from: r.run.from, table: { title: t("payfile.title"), subtitle: `${r.company}. ${r.run.from} – ${r.run.to}`,
+  return { from: r.run.from, table: { title: t("payfile.title"), address: r.address || undefined, subtitle: `${r.company}. ${r.run.from} – ${r.run.to}`,
     columns: cols.map((c) => ({ label: c.label, kind: TEXT.has(c.key) ? "text" : "number" })), rows: r.payslips.map((p) => cols.map((c) => value(p, c.key))) } };
 }

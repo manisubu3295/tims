@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, ApiError, uploadFile, type ImportResult, type Inspect, type InspectResponse, type MachineChoice, type MachineRow, type Mapping, type Preview, type SourceRow } from "../api";
+import { api, ApiError, pickerTypes, uploadAttendance, type ImportResult, type Inspect, type InspectResponse, type MachineChoice, type MachineRow, type Mapping, type Preview, type SourceRow } from "../api";
+import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { ErrorNotice, Field, Notice } from "../components/ui";
 import { day, num, wallClock } from "../format";
@@ -14,6 +15,7 @@ const ACCEPT = ".csv,.txt,.dat,.xlsx,.xlsm,.mdb,.accdb,.sql";
 /** Upload file: choose file, match columns, check (50 sample rows), import, open the report. */
 export function Upload() {
   const { t } = useI18n();
+  const { simple } = useAuth();
   const [step, setStep] = useState<Step>("choose");
   const [sourceId, setSourceId] = useState("");
   const [uploadId, setUploadId] = useState("");
@@ -35,7 +37,7 @@ export function Upload() {
 
   return (
     <section>
-      <p className="steps">{t("upload.stepOf", { n: stepNo, total: order.length })}. <Link to="/machines">{t("upload.backToMachines")}</Link></p>
+      <p className="steps">{t("upload.stepOf", { n: stepNo, total: order.length })}.{!simple && <> <Link to="/machines">{t("upload.backToMachines")}</Link></>}</p>
       {step === "choose" && (
         <Choose onReady={(r, src, name, pw) => {
           setSourceId(src); setUploadId(r.upload.id); setFileName(name); setInspect(r.inspect); setPassword(pw);
@@ -100,7 +102,7 @@ function Choose({ onReady }: { onReady: (r: InspectResponse, sourceId: string, f
         setSourceId(src);
       }
       setProgress(0);
-      const r = await uploadFile<InspectResponse>(`/uploads?sourceId=${src}`, file, setProgress);
+      const r = await uploadAttendance<InspectResponse>(src, file, setProgress);
       setProgress(null);
       if (r.problem) {
         if (r.problem.code === "password_needed" || r.problem.code === "password_wrong") { setPending({ r, sourceId: src }); return; }
@@ -170,7 +172,7 @@ function Choose({ onReady }: { onReady: (r: InspectResponse, sourceId: string, f
       <div className="field" data-invalid={problems.file ? "true" : undefined}>
         <label htmlFor="upload-file">{t("upload.file")}</label>
         <span className="hint" id="upload-file-hint">{t("upload.fileHint")}</span>
-        <input id="upload-file" type="file" accept={ACCEPT} aria-describedby="upload-file-hint"
+        <input id="upload-file" type="file" accept={pickerTypes(ACCEPT)} aria-describedby="upload-file-hint"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         {problems.file && <span className="problem">{problems.file}</span>}
       </div>
@@ -504,6 +506,7 @@ function Done({ result, onAnother }: { result: ImportResult; onAnother: () => vo
   const { t, lang } = useI18n();
   const loc = LOCALE[lang];
   const nav = useNavigate();
+  const { simple } = useAuth();
   const open = (result.enrolments.unmatched ?? 0) + (result.enrolments.ambiguous ?? 0) + (result.enrolments.suggested ?? 0);
   return (
     <div>
@@ -516,14 +519,18 @@ function Done({ result, onAnother }: { result: ImportResult; onAnother: () => vo
         {open > 0 && <div><dt>{t("upload.cToMatch")}</dt><dd>{num(open, loc)}</dd></div>}
         {result.counts.rejected > 0 && <div><dt>{t("upload.cRejected")}</dt><dd>{num(result.counts.rejected, loc)}</dd></div>}
       </dl>
-      {open > 0 && <Notice>{t("upload.matchNext", { n: num(open, loc) })}</Notice>}
-      <div className="actions" style={{ marginTop: "var(--s6)" }}>
+      {open > 0 && <Notice>{t(simple ? "upload.matchAdmin" : "upload.matchNext", { n: num(open, loc) })}</Notice>}
+      {simple ? <div className="actions" style={{ marginTop: "var(--s6)" }}>
+        <button className="btn" onClick={() => nav(`/reports?kind=daily${result.last ? `&from=${result.last.slice(0, 10)}` : ""}`)}>{t("upload.openReport")}</button>
+        <Link className="btn quiet" to="/attendance/check">{t("nav.corrections")}</Link>
+        <button className="btn quiet" onClick={onAnother}>{t("upload.another")}</button>
+      </div> : <div className="actions" style={{ marginTop: "var(--s6)" }}>
         {open > 0
           ? <button className="btn" onClick={() => nav("/settings/employees/numbers")}>{t("upload.matchEmployees")}</button>
           : <button className="btn" onClick={() => nav(`/attendance${result.last ? `?from=${result.first?.slice(0, 10)}&to=${result.last.slice(0, 10)}` : ""}`)}>{t("upload.seePunches")}</button>}
         {open > 0 && <Link className="btn quiet" to={`/attendance${result.last ? `?from=${result.first?.slice(0, 10)}&to=${result.last.slice(0, 10)}` : ""}`}>{t("upload.seePunches")}</Link>}
         <button className="btn quiet" onClick={onAnother}>{t("upload.another")}</button>
-      </div>
+      </div>}
     </div>
   );
 }

@@ -12,9 +12,15 @@ const STORAGE_KEY = "tims.lang";
 
 function lookup(bundle: unknown, key: string): string | undefined {
   let cur: unknown = bundle;
-  for (const part of key.split(".")) {
-    if (cur && typeof cur === "object" && part in (cur as Record<string, unknown>)) cur = (cur as Record<string, unknown>)[part];
-    else return undefined;
+  const parts = key.split(".");
+  for (let i = 0; i < parts.length; i++) {
+    if (!cur || typeof cur !== "object") return undefined;
+    const here = cur as Record<string, unknown>;
+    // some names contain dots themselves, such as the audit action "login.success"
+    const rest = here[parts.slice(i).join(".")];
+    if (typeof rest === "string") return rest;
+    if (!(parts[i]! in here)) return undefined;
+    cur = here[parts[i]!];
   }
   return typeof cur === "string" ? cur : undefined;
 }

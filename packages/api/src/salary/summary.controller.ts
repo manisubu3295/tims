@@ -49,8 +49,8 @@ export class SalarySummaryController {
       x.people.add(s.employeeId);
       months.set(m.month, { people: x.people, gross: x.gross.add(Num.of(m.gross)), deductions: x.deductions.add(Num.of(m.deductions)), net: x.net.add(Num.of(m.net)) });
     }
-    const company = await this.pool.query("SELECT name FROM company WHERE tenant_id = $1 ORDER BY created_at LIMIT 1", [DEFAULT_TENANT_ID]);
-    return { company: company.rows[0]?.name ?? "", runs: runs.rows,
+    const company = await this.pool.query("SELECT name, coalesce(address, '') address FROM company WHERE tenant_id = $1 ORDER BY created_at LIMIT 1", [DEFAULT_TENANT_ID]);
+    return { company: company.rows[0]?.name ?? "", address: company.rows[0]?.address ?? "", runs: runs.rows,
       months: [...months.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))
         .map(([month, m]) => ({ month, employees: m.people.size, gross: m.gross.fixed(2), deductions: m.deductions.fixed(2), net: m.net.fixed(2) })) };
   }

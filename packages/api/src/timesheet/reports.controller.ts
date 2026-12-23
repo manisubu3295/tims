@@ -6,9 +6,12 @@ import { PG_POOL } from "../tokens";
 import { AppError, parse } from "../errors";
 import { Needs } from "../auth/guard";
 import { TimesheetService, type EmployeeView } from "./timesheet.service";
-import { totals } from "./timesheet.controller";
+import { Group, absentRuns, inGroup, localToday, totals } from "./timesheet.controller";
+import { loadEmployees } from "./load";
+import { leaveBalances } from "./leave";
+import { plannedDays } from "./roster.controller";
 
-export const REPORTS = ["daily", "weekly", "muster", "late_early", "overtime", "missing", "employee", "compare"] as const;
+export const REPORTS = ["daily", "weekly", "muster", "late_early", "overtime", "missing", "employee", "compare", "summary", "department", "absent", "inout", "yearly", "leave", "roster"] as const;
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 /**
@@ -22,16 +25,24 @@ export class ReportsController {
   @Get(":kind") @Needs("reports.view")
   async report(@Param("kind") kindRaw: string, @Query() query: unknown) {
     const kind = parse(z.enum(REPORTS), kindRaw);
-    const q = parse(z.object({ from: Day, to: Day, employeeId: z.uuid().optional() }).refine((r) => r.from <= r.to, { path: ["to"], message: "before from" }), query);
+    const q = parse(z.object({ from: Day, to: Day, employeeId: z.uuid().optional(), ...Group }).refine((r) => r.from <= r.to, { path: ["to"], message: "before from" }), query);
     const span = Math.round((Date.parse(`${q.to}T00:00:00Z`) - Date.parse(`${q.from}T00:00:00Z`)) / 86_400_000) + 1;
-    if (span > (kind === "daily" ? 1 : 62)) throw new AppError("validation_failed", 400, [{ field: "to", problem: "range_too_long" }]);
+    if (span > (kind === "daily" ? 1 : kind === "yearly" || kind === "leave" ? 366 : 62)) throw new AppError("validation_failed", 400, [{ field: "to", problem: "range_too_long" }]);
     if (kind === "employee" && !q.employeeId) throw new AppError("validation_failed", 400, [{ field: "employeeId", problem: "required" }]);
-    const { views } = await this.ts.compute(q.from, q.to, q.employeeId ? [q.employeeId] : undefined);
+    const company = (await this.pool.query("SELECT name, coalesce(address, '') address FROM company WHERE tenant_id = $1 ORDER BY created_at LIMIT 1", [DEFAULT_TENANT_ID])).rows[0];
+    const head = { kind, from: q.from, to: q.to, company: company?.name ?? "", address: company?.address ?? "", generatedAt: new Date().toISOString(), department: q.department ?? null, site: q.site ?? null };
+    if (kind === "yearly" || kind === "leave") {
+      const people = (await loadEmployees(this.pool, q.from, q.to)).filter((e) => inGroup(e, q) && (!q.employeeId || e.id === q.employeeId));
+      if (kind === "yearly") return { ...head, ...(await this.yearly(people.map((e) => e.id), q.from, q.to)) };
+      const balances = await leaveBalances(this.pool, people.map((e) => e.id), Number(q.to.slice(0, 4)), localToday());
+      return { ...head, rows: people.flatMap((e) => (balances.get(e.id) ?? []).filter((b) => b.yearlyDays !== null || b.taken > 0)
+        .map((b) => ({ code: e.code, name: e.name, department: e.department, type: b.name, carried: b.carried, credited: b.credited, adjusted: b.adjusted, taken: b.taken, left: b.left }))) };
+    }
+    const computed = await this.ts.compute(q.from, q.to, q.employeeId ? [q.employeeId] : undefined);
+    const views = computed.views.filter((v) => inGroup(v.employee, q));
     const shifts = new Map((await this.pool.query("SELECT id, name FROM shift WHERE tenant_id = $1", [DEFAULT_TENANT_ID])).rows.map((s) => [s.id, s.name]));
-    const company = (await this.pool.query("SELECT name FROM company WHERE tenant_id = $1 LIMIT 1", [DEFAULT_TENANT_ID])).rows[0]?.name ?? "";
-    const who = (v: (typeof views)[number]) => ({ code: v.employee.code, name: v.employee.name, department: v.employee.department });
+    const who = (v: (typeof views)[number]) => ({ employeeId: v.employee.id, code: v.employee.code, name: v.employee.name, department: v.employee.department });
     const shiftNames = (ids: string[]) => ids.map((i) => shifts.get(i) ?? "").filter(Boolean).join(" + ");
-    const head = { kind, from: q.from, to: q.to, company, generatedAt: new Date().toISOString() };
 
     switch (kind) {
       case "daily":
@@ -49,6 +60,20 @@ export class ReportsController {
         return { ...head, rows: views.map((v) => ({ ...who(v),
           days: v.days.map((d) => ({ date: d.date, status: d.status, dayValue: d.dayValue, leaveValue: d.leaveValue, payableMinutes: d.payableMinutes, otMinutes: d.otMinutes })),
           totals: totals(v) })) };
+      case "inout":
+        return { ...head, rows: views.map((v) => ({ ...who(v), days: v.days.map((d) => ({ date: d.date, status: d.status, firstIn: d.firstIn, lastOut: d.lastOut })) })) };
+      case "roster":
+        return { ...head, rows: views.map((v) => ({ ...who(v), days: plannedDays(v, computed.loaded).map((d) => ({ date: d.date, employed: d.employed, off: d.off, holiday: d.holiday, leave: d.leave, auto: d.auto, shift: shiftNames(d.shiftIds) })) })) };
+      case "summary":
+        return { ...head, rows: views.map((v) => ({ ...who(v), ...measures([v]) })) };
+      case "department": {
+        const by = new Map<string, EmployeeView[]>();
+        for (const v of views) { const k = v.employee.department?.trim().toLowerCase() ?? ""; by.set(k, [...(by.get(k) ?? []), v]); }
+        return { ...head, rows: [...by.entries()].sort(([a], [b]) => Number(!a) - Number(!b) || a.localeCompare(b))
+          .map(([, list]) => ({ department: list[0]!.employee.department?.trim() ?? "", ...measures(list) })) };
+      }
+      case "absent":
+        return { ...head, rows: views.flatMap((v) => absentRuns(v.days).map((x) => ({ ...who(v), ...x }))).sort((a, b) => b.days - a.days || a.code.localeCompare(b.code)) };
       case "late_early":
         return { ...head, rows: views.flatMap((v) => v.days.filter((d) => d.lateMinutes > 0 || d.earlyMinutes > 0).map((d) => ({
           ...who(v), date: d.date, shift: shiftNames(d.shiftIds), firstIn: d.firstIn, lastOut: d.lastOut, lateMinutes: d.lateMinutes, earlyMinutes: d.earlyMinutes }))) };
@@ -64,6 +89,24 @@ export class ReportsController {
           ...who(v), date: d.date, shift: shiftNames(d.shiftIds), punches: d.punches, status: d.status }))) };
       case "compare": return { ...head, ...(await this.compare(views, q.from, q.to)) };
     }
+  }
+
+  /** Up to twelve months, a column for each. Worked out some people at a time, so a large company does not fill the memory. */
+  private async yearly(ids: string[], from: string, to: string) {
+    const end = to < localToday() ? to : localToday(), rows = [], months: string[] = [];
+    for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = nextMonth(m)) months.push(m);
+    for (let i = 0; end >= from && i < ids.length; i += 50) {
+      for (const v of (await this.ts.compute(from, end, ids.slice(i, i + 50))).views) {
+        rows.push({ code: v.employee.code, name: v.employee.name, department: v.employee.department, ...measures([v]),
+          months: months.map((m) => {
+            const days = v.days.filter((d) => d.date.startsWith(m));
+            if (!days.some((d) => d.status !== "not_employed")) return null;           // not here, or still to come
+            const { presentDays, absentDays, leaveDays, paidDays, lateDays, payableMinutes, otMinutes } = measures([{ ...v, days, weeks: v.weeks.filter((w) => (w.from < from ? from : w.from).startsWith(m)) }]);
+            return { presentDays, absentDays, leaveDays, paidDays, lateDays, payableMinutes, otMinutes };
+          }) });
+      }
+    }
+    return { months, rows };
   }
 
   /**
@@ -102,4 +145,20 @@ export class ReportsController {
     }
     return { rows, compared };
   }
+}
+
+const nextMonth = (m: string) => (m.endsWith("-12") ? `${Number(m.slice(0, 4)) + 1}-01` : `${m.slice(0, 5)}${String(Number(m.slice(5)) + 1).padStart(2, "0")}`);
+
+/** Totals for one person or a whole department. Attendance is days present out of the days worked, missed or taken as leave. */
+function measures(list: EmployeeView[]) {
+  const m = { people: list.length, presentDays: 0, absentDays: 0, leaveDays: 0, paidDays: 0, lateDays: 0, lateMinutes: 0, earlyMinutes: 0, payableMinutes: 0, otMinutes: 0, toCheck: 0 };
+  let came = 0;
+  for (const v of list) {
+    const t = totals(v);
+    m.presentDays += t.presentDays; m.absentDays += t.absentDays; m.leaveDays += t.leaveDays; m.paidDays += t.paidDays; m.lateDays += t.lateDays;
+    m.lateMinutes += t.lateMinutes; m.earlyMinutes += t.earlyMinutes; m.payableMinutes += t.payableMinutes; m.otMinutes += t.otMinutes; m.toCheck += t.exceptions + t.waiting;
+    came += v.days.filter((d) => d.payableMinutes > 0).length;
+  }
+  const due = m.presentDays + m.absentDays + m.leaveDays;
+  return { ...m, attendance: due ? Math.round((m.presentDays / due) * 1000) / 10 : null, averageMinutes: came ? Math.round(m.payableMinutes / came) : 0 };
 }

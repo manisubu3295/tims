@@ -35,12 +35,16 @@ export class EmployeesController {
   /** view: all | missing_names | left_punching. Paged on the server. */
   @Get() @Needs("attendance.view")
   async list(@Query() query: unknown) {
-    const q = parse(z.object({ view: z.enum(["all", "missing_names", "left_punching"]).default("all"), q: z.string().trim().max(80).default(""), ...Paging }), query);
+    const q = parse(z.object({ view: z.enum(["all", "missing_names", "left_punching"]).default("all"), q: z.string().trim().max(80).default(""),
+      department: z.string().trim().max(80).optional(), site: z.string().trim().max(80).optional(), status: z.enum(["active", "left"]).optional(), ...Paging }), query);
     const where = [`e.tenant_id = $1`];
     const args: unknown[] = [DEFAULT_TENANT_ID];
     if (q.view === "missing_names") where.push(MISSING_NAME);
     if (q.view === "left_punching") where.push(`e.status = 'left' AND st.last IS NOT NULL AND (e.left_on IS NULL OR st.last::date > e.left_on)`);
     if (q.q) { args.push(`%${q.q.replace(/[\\%_]/g, "\\$&")}%`); where.push(`(e.code ILIKE $${args.length} OR e.name ILIKE $${args.length})`); }
+    // "-" means people with none
+    for (const col of ["department", "site"] as const) if (q[col]) { args.push(q[col] === "-" ? "" : q[col]); where.push(`lower(btrim(coalesce(e.${col}, ''))) = lower($${args.length})`); }
+    if (q.status) { args.push(q.status); where.push(`e.status = $${args.length}`); }
     args.push(q.pageSize, (q.page - 1) * q.pageSize);
     const r = await this.pool.query(
       `SELECT e.id, e.code, e.name, e.status, e.department, to_char(e.joined_on, 'YYYY-MM-DD') "joinedOn", to_char(e.left_on, 'YYYY-MM-DD') "leftOn",
@@ -56,6 +60,21 @@ export class EmployeesController {
     const counts = await this.pool.query(
       `SELECT count(*)::int "all", count(*) FILTER (WHERE ${MISSING_NAME})::int "missingNames" FROM employee e WHERE e.tenant_id = $1`, [DEFAULT_TENANT_ID]);
     return { employees: r.rows.map(({ total, ...x }) => x), total: Number(r.rows[0]?.total ?? 0), page: q.page, pageSize: q.pageSize, counts: counts.rows[0] };
+  }
+
+  /** One employee's own details, for their page. */
+  @Get(":id") @Needs("attendance.view")
+  async one(@Param("id") idRaw: string) {
+    const r = await this.pool.query(
+      `SELECT e.id, e.code, e.name, e.status, e.department, e.site, e.pay_group_id "payGroupId", ${MISSING_NAME} "nameMissing",
+              to_char(e.joined_on, 'YYYY-MM-DD') "joinedOn", to_char(e.left_on, 'YYYY-MM-DD') "leftOn",
+              coalesce((SELECT json_agg(json_build_object('sourceId', s.id, 'source', s.name, 'enrolled', x.enrolled) ORDER BY s.no, x.enrolled)
+                          FROM enrolment x JOIN source s ON s.id = x.source_id WHERE x.employee_id = e.id), '[]') numbers,
+              (SELECT to_char(max(p.punch_at), 'YYYY-MM-DD HH24:MI:SS') FROM enrolment x JOIN machine m ON m.source_id = x.source_id
+                 JOIN raw_punch p ON p.machine_id = m.id AND p.enrolled = x.enrolled WHERE x.employee_id = e.id) "lastPunch"
+         FROM employee e WHERE e.id = $1 AND e.tenant_id = $2`, [parse(Id, idRaw), DEFAULT_TENANT_ID]);
+    if (!r.rows[0]) throw new AppError("not_found", 404);
+    return { employee: r.rows[0] };
   }
 
   @Post() @Needs("employees.manage") @HttpCode(201)

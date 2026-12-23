@@ -38,7 +38,7 @@ export function PrintPayslips() {
         const hidden = p.result.lines.some((l) => !l.show && l.type !== "info" && l.amount !== "0.00");
         return (
           <article className="payslip" key={p.id}>
-            <header><h1>{r.company}</h1><p>{t("salary.payslipFor", { from: day(r.run.from, loc), to: day(r.run.to, loc) })}{r.run.status === "draft" ? ` (${t("salary.draft")})` : ""}</p></header>
+            <header><h1>{r.company}</h1>{r.address && <p>{r.address}</p>}<p>{t("salary.payslipFor", { from: day(r.run.from, loc), to: day(r.run.to, loc) })}{r.run.status === "draft" ? ` (${t("salary.draft")})` : ""}</p></header>
             <p><strong>{p.name || p.code}</strong> ({p.code}){p.department ? `, ${p.department}` : ""}</p>
             <p>{t("salary.slipDays", { paid: p.result.facts.paid_days ?? "0", absent: p.result.facts.absent_days ?? "0", ot: p.result.facts.ot_hours ?? "0" })}</p>
             <div className="payslip-sides">{side(t("salary.earnings"), shown.filter((l) => l.type === "earning"), p.gross)}{side(t("salary.deductions"), shown.filter((l) => l.type === "deduction"), p.deductions)}</div>
@@ -63,7 +63,7 @@ export function PrintRegister() {
     <main className="print-page wide register-print" id="main">
       <style>{"@page { size: A4 landscape; margin: 10mm; }"}</style>
       <ErrorNotice error={error} />
-      {table && <><header><h1>{table.title}</h1><p>{table.subtitle}{r!.run.status === "draft" ? ` (${t("salary.draft")})` : ""}</p></header><ReportTable table={table} /></>}
+      {table && <><header><h1>{table.title}</h1><p>{table.subtitle}{r!.run.status === "draft" ? ` (${t("salary.draft")})` : ""}</p>{table.address && <p>{table.address}</p>}</header><ReportTable table={table} /></>}
     </main>
   );
 }

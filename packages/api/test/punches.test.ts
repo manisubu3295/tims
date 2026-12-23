@@ -63,6 +63,31 @@ describe.skipIf(!hasDb)("Phase 2: upload, column matching, raw store, employee m
     await admin?.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`); await admin?.end();
   });
 
+  it("receives a large file in parts, safely when a part is sent twice", async () => {
+    const src = (await call("POST", "/sources", { name: "Parts" }, hrCookie)).body.source.id;
+    const file = Buffer.from("Card No,Name,Date Time\r\n" + Array.from({ length: 300 }, (_, i) => `${500 + (i % 9)},P${i % 9},2026-11-${String(1 + (i % 28)).padStart(2, "0")} 09:${String(i % 60).padStart(2, "0")}:00`).join("\r\n"));
+    const oct = { "content-type": "application/octet-stream", "x-file-name": "big.csv" }, half = 4000;
+    expect((await call("POST", "/uploads/parts", undefined, viewerCookie)).status).toBe(403);
+    const id = (await call("POST", "/uploads/parts", undefined, hrCookie)).body.id;
+    const part = (from: number, to: number, cookie = hrCookie) => call("POST", `/uploads/parts/${id}?offset=${from}`, file.subarray(from, to), cookie, oct);
+    expect((await part(0, half, adminCookie)).status).toBe(410);                       // someone else's upload
+    expect((await part(half, file.length)).status).toBe(409);                          // a gap is refused
+    expect((await part(0, half)).body).toEqual({ received: half });
+    expect((await part(0, half)).body).toEqual({ received: half });                    // the answer was lost, so it is sent again
+    const finish = () => call("POST", `/uploads/parts/${id}/finish?size=${file.length}&sourceId=${src}`, undefined, hrCookie, { "x-file-name": "big.csv" });
+    expect((await finish()).status).toBe(409);                                         // not all here yet
+    expect((await part(half, file.length)).body).toEqual({ received: file.length });
+    const done = await finish();
+    expect(done.status).toBe(201);
+    expect(done.body.inspect.columns).toEqual(["Card No", "Name", "Date Time"]);
+    const stored = readFileSync(join(dataDir, "uploads", done.body.upload.id));
+    expect(stored.equals(file)).toBe(true);
+    expect((await finish()).status).toBe(410);
+    await call("DELETE", `/uploads/${done.body.upload.id}`, undefined, hrCookie);
+    expect(readdirSync(join(dataDir, "uploads"))).toEqual([]);
+    await pool.query("DELETE FROM source WHERE id = $1", [src]);
+  });
+
   it("creates a source; viewers cannot", async () => {
     expect((await call("POST", "/sources", { name: "Head office eSSL" }, viewerCookie)).status).toBe(403);
     const r = await call("POST", "/sources", { name: "Head office eSSL" }, hrCookie);

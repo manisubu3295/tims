@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, uploadFile } from "../api";
+import { api, pickerTypes, uploadFile } from "../api";
 import { Dialog, ErrorNotice, Field, Notice } from "../components/ui";
 import { download, toXlsx, type Table } from "../export";
 import { day, num } from "../format";
@@ -43,7 +43,7 @@ export function EmployeeImport({ onClose, onDone }: { onClose: () => void; onDon
           <p>{t("employees.importHelp")}</p>
           <div><button type="button" className="btn link" onClick={() => void run(() => downloadEmployees(t))}>{t("employees.download")}</button></div>
           <div className="field"><label htmlFor="emp-file">{t("upload.file")}</label><span className="hint" id="emp-file-hint">{t("employees.importFileHint")}</span>
-            <input id="emp-file" type="file" accept=".xlsx,.xlsm,.csv,.txt" aria-describedby="emp-file-hint" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+            <input id="emp-file" type="file" accept={pickerTypes(".xlsx,.xlsm,.csv,.txt")} aria-describedby="emp-file-hint" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
           <ErrorNotice error={error} />
           <div className="actions"><button className="btn" type="submit" disabled={!file || busy}>{t("common.continue")}</button><button className="btn quiet" type="button" onClick={onClose}>{t("common.cancel")}</button></div>
         </form>

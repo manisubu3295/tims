@@ -4,6 +4,7 @@ import { api, ApiError, type Preview } from "../api";
 import { useAuth } from "../auth";
 import { LOCALE, hasKey, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice, useErrorText } from "../components/ui";
+import { Pill } from "../components/kit";
 import { day, instant, num, wallClock } from "../format";
 
 export type SourceKind = "manual" | "access" | "folder" | "mssql";
@@ -42,7 +43,7 @@ export function Systems({ status, onChanged }: { status: ReaderStatus; onChanged
   const [message, setMessage] = useState<string | null>(null);
   const auto = status.sources.filter((s) => s.enabled);
   const say = (s: SourceStatus): ReactNode => {
-    if (s.kind === "manual") return <span className="muted">{t("reading.byHand")}</span>;
+    if (s.kind === "manual") return <Pill tone="off">{t("reading.byHand")}</Pill>;
     if (s.error) return <><span className="status bad">{errorText(new ApiError(s.error, 0, s.errorDetails))}</span>
       <span className="sub">{s.lastSuccess ? t("reading.lastGood", { when: instant(s.lastSuccess, loc) }) : t("reading.neverRead")}{s.enabled && s.nextRun ? ` ${t("reading.triesAgain", { when: instant(s.nextRun, loc) })}` : ""}</span></>;
     return <>{!s.enabled ? t("reading.off") : s.lastSuccess ? t("reading.readAt", { when: instant(s.lastSuccess, loc), n: num(s.lastAdded ?? 0, loc) }) : t("reading.firstSoon")}

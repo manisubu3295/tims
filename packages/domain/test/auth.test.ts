@@ -24,6 +24,10 @@ describe("permissions", () => {
   it("hr gets salary only when switched on", () => {
     expect(permissionsFor("hr", true).has("salary.run")).toBe(true);
   });
+  it("supervisor has reports, corrections and upload only, never salary", () => {
+    expect([...permissionsFor("supervisor", true)].sort()).toEqual(["attendance.edit", "attendance.view", "machines.view", "punches.import", "reports.view"]);
+    expect(salaryAccessAllowed("supervisor")).toBe(false);
+  });
   it("viewer is read only and never gets salary, even if the switch is on", () => {
     const p = permissionsFor("viewer", true);
     expect(p.has("salary.view")).toBe(false);

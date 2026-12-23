@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import {
-  DEFAULT_TENANT_ID, RANGE_PRESETS, addDays, calculate, isDay, periodFor, presetRange, type DayRange,
+  DEFAULT_TENANT_ID, RANGE_PRESETS, addDays, calculate, isDay, periodFor, presetRange, resolveRules, type DayRange,
   type DayResult, type EmployeeInput, type EmployeeResult, type PayGroupRow, type PunchIn, type WeekResult,
 } from "@tims/domain";
 import { PG_POOL } from "../tokens";
@@ -196,6 +196,16 @@ export class TimesheetService {
     if (r.rowCount) throw new AppError("period_locked", 409);
   }
 
+  /** The same for many days at once: one locked day refuses them all. */
+  async assertAllOpen(db: Db, items: { employeeId: string; day: string }[]) {
+    const r = await db.query(
+      `SELECT count(*)::int n FROM unnest($1::uuid[], $2::date[]) t(id, d) JOIN employee e ON e.id = t.id
+        WHERE EXISTS (SELECT 1 FROM period_lock l WHERE t.d BETWEEN l.from_day AND l.to_day
+                AND (l.pay_group_id = coalesce(e.pay_group_id, (SELECT id FROM pay_group WHERE tenant_id = e.tenant_id AND is_default))
+                     OR EXISTS (SELECT 1 FROM period_lock_employee x WHERE x.lock_id = l.id AND x.employee_id = e.id)))`, [items.map((i) => i.employeeId), items.map((i) => i.day)]);
+    if (r.rows[0].n) throw new AppError("period_locked", 409, [{ field: "items", problem: String(r.rows[0].n) }]);
+  }
+
   /**
    * Punches that arrived for a locked period: recalculate each such period by its own saved inputs with the punches
    * now stored, and record only the difference, showing the original date. Runs inside the import's transaction.
@@ -249,6 +259,14 @@ export class TimesheetService {
          FROM machine m JOIN raw_punch p ON p.machine_id = m.id
         WHERE m.tenant_id = $1 AND m.status = 'included' AND p.punch_at >= $2::date - 28 AND p.punch_at < $3::date + 1
         GROUP BY m.id, m.name, m.complete_until, p.punch_at::date`, [DEFAULT_TENANT_ID, from, to]);
+    // On a weekly off or holiday for the whole company a quiet machine is expected. A site or department that works that day keeps the warning.
+    const s = await loadSettings(db), nobody = { id: "", site: null, department: null };
+    const off = (d: string) => {
+      const dow = new Date(`${d}T00:00:00Z`).getUTCDay();
+      return s.holidays.some((h) => h.day === d && !h.site)
+        || (resolveRules(s.rules.filter((x) => x.scope === "company"), nobody, d).weeklyOffDays.includes(dow)
+          && !s.rules.some((x) => x.scope !== "company" && x.effectiveFrom <= d && x.rules.weeklyOffDays && !x.rules.weeklyOffDays.includes(dow)));
+    };
     const byMachine = new Map<string, { name: string; cu: string | null; days: Map<string, number> }>();
     for (const x of r.rows) {
       const m = byMachine.get(x.id) ?? { name: x.name, cu: x.cu, days: new Map() };
@@ -258,6 +276,7 @@ export class TimesheetService {
     for (const [id, m] of byMachine) {
       for (let d = from; d <= to; d = addDays(d, 1)) {
         if (!m.cu || `${d} 23:59:59` > m.cu) continue;                       // not read yet: that is "waiting", not "low"
+        if (off(d)) continue;
         const before: number[] = [];
         for (let k = 1; k <= 28; k++) { const n = m.days.get(addDays(d, -k)); if (n) before.push(n); }
         if (before.length < 5) continue;

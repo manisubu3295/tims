@@ -28,6 +28,7 @@ import { BackupController } from "./backup/backup.controller";
 import { ReaderController } from "./reader/reader.controller";
 import { TimesheetService } from "./timesheet/timesheet.service";
 import { CorrectionsController, LeaveController, PeriodsController, TimesheetController } from "./timesheet/timesheet.controller";
+import { RosterController } from "./timesheet/roster.controller";
 import { TimesheetSettingsController } from "./timesheet/settings.controller";
 import { ReportsController } from "./timesheet/reports.controller";
 import { SalaryService } from "./salary/salary.service";
@@ -57,7 +58,7 @@ class AppModule {
       imports: [DbModule.forPool(pool)],
       controllers: [HealthController, AuthController, SetupController, UsersController, AuditController,
         UploadsController, ReaderController, SourcesController, MachinesController, ImportsController, EmployeeImportController, EmployeesController, EnrolmentsController, PunchesController,
-        TimesheetController, CorrectionsController, LeaveController, PeriodsController, TimesheetSettingsController, ReportsController,
+        TimesheetController, CorrectionsController, LeaveController, PeriodsController, RosterController, TimesheetSettingsController, ReportsController,
         SalarySummaryController, SalaryRunsController, SalarySetupController, ...(backup ? [BackupController] : [])],
       providers: [
         AuditService, SessionService, UploadsService, TimesheetService, SalaryService,

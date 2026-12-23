@@ -4,6 +4,7 @@ import { api, type PayGroup, type PayLine, type Payslip, type PayslipPage, type 
 import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice } from "../components/ui";
+import { Pill } from "../components/kit";
 import { day, instant, money, num, today } from "../format";
 import { download, fileName, toCsv, toXlsx, type Column, type Table } from "../export";
 import { People } from "./SalaryPeople";
@@ -51,7 +52,7 @@ function Runs() {
           <tbody>{d.periods.map((p) => (
             <tr key={p.lockId}>
               <td>{day(p.from, loc)} – {day(p.to, loc)}</td><td>{day(p.payDay, loc)}</td>
-              <td>{!p.runId ? t("salary.notStarted") : p.status === "draft" ? t("salary.draft") : p.paid === p.employees ? t("salary.allPaid") : t("salary.approvedPaid", { n: num(p.paid, loc), total: num(p.employees, loc) })}</td>
+              <td><Pill tone={!p.runId ? "off" : p.status === "draft" ? "waiting" : p.paid === p.employees ? "good" : "present"}>{!p.runId ? t("salary.notStarted") : p.status === "draft" ? t("salary.draft") : p.paid === p.employees ? t("salary.allPaid") : t("salary.approvedPaid", { n: num(p.paid, loc), total: num(p.employees, loc) })}</Pill></td>
               <td className="num">{p.runId ? money(p.net, loc) : ""}</td>
               <td>{p.runId ? <Link to={`/salary/run/${p.runId}`}>{t("salary.open")}</Link>
                 : can("salary.run") && <button className={`btn${p === next ? "" : " quiet"}`} disabled={busy} onClick={() => start(p.lockId)}>{t("salary.start")}</button>}</td>
@@ -172,7 +173,7 @@ function Run() {
             <tr key={p.id}>
               <td><button className="btn link" onClick={() => setOpen(p.employeeId)}>{p.name || p.code}</button> <span className="muted small">{p.code}</span></td>
               <td className="num">{money(p.gross, loc)}</td><td className="num">{money(p.deductions, loc)}</td><td className="num"><strong>{money(p.net, loc)}</strong></td>
-              <td>{p.blocking ? <span className="tag warn">{t("salary.mustFix")}</span> : p.paidOn ? t("salary.paidBy", { day: day(p.paidOn, loc), method: t(`salary.method_${p.paidMethod}`) }) : p.warnings && draft ? <span className="tag">{t("salary.check")}</span> : ""}</td>
+              <td>{p.blocking ? <Pill tone="absent">{t("salary.mustFix")}</Pill> : p.paidOn ? <Pill tone="good">{t("salary.paidBy", { day: day(p.paidOn, loc), method: t(`salary.method_${p.paidMethod}`) })}</Pill> : p.warnings && draft ? <Pill tone="late">{t("salary.check")}</Pill> : ""}</td>
             </tr>))}</tbody>
         </table></div>
       )}
@@ -257,7 +258,7 @@ export function registerTable(r: Register, t: T, loc: string, signature = false)
   const row = (p: Payslip) => [p.code, p.name, p.result.facts.paid_days ?? "0", p.result.facts.ot_hours ?? "0", ...e.map(([k]) => cell(p, k)), p.gross, ...d.map(([k]) => cell(p, k)), p.deductions, p.net];
   const sumOf = (k: string) => sumMoney(r.payslips.flatMap((p) => cell(p, k) ?? []));
   return {
-    title: t("salary.register"), subtitle: `${r.company}. ${r.run.payGroup}. ${day(r.run.from, loc)} – ${day(r.run.to, loc)}`,
+    title: t("salary.register"), address: r.address || undefined, subtitle: `${r.company}. ${r.run.payGroup}. ${day(r.run.from, loc)} – ${day(r.run.to, loc)}`,
     columns: [x(t("reports.col_code")), x(t("reports.col_name")), n(t("att.paidDays")), n(t("salary.otHours")), ...e.map(([, c]) => n(c.label)), n(t("salary.gross")), ...d.map(([, c]) => n(c.label)), n(t("salary.deductions")), n(t("salary.net")), ...(signature ? [x(t("salary.signature"))] : [])],
     rows: [...r.payslips.map((p) => [...row(p), ...(signature ? [""] : [])]), ["", t("salary.total"), "", "", ...e.map(([k]) => sumOf(k)), r.totals.gross, ...d.map(([k]) => sumOf(k)), r.totals.deductions, r.totals.net, ...(signature ? [""] : [])]],
   };
