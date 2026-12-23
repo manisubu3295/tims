@@ -4,6 +4,7 @@ import { api, type Day, type DayStatus, type ExceptionItem, type LowPunch, type 
 import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { ErrorNotice, Field } from "../components/ui";
+import { Muster, dayParts, type MarkKind } from "../components/Muster";
 import { addDays, clock, day, hhmm, monday, monthEnd, monthName, monthStart, num, today, weekday } from "../format";
 import { Pager, Punches } from "./Punches";
 import { DayPanel } from "./DayPanel";
@@ -14,7 +15,7 @@ export function Attendance() {
   const { t } = useI18n();
   return (
     <section>
-      <nav className="subtabs" aria-label={t("nav.attendance")}>
+      <nav className="tabs" aria-label={t("nav.attendance")}>
         <NavLink to="/attendance/day">{t("att.tabDay")}</NavLink>
         <NavLink to="/attendance/week">{t("att.tabWeek")}</NavLink>
         <NavLink to="/attendance/month">{t("att.tabMonth")}</NavLink>
@@ -55,6 +56,7 @@ export function useParam(name: string, fallback: string): [string, (v: string, e
   return [value, set];
 }
 
+const CHIP_MARK: Partial<Record<string, MarkKind>> = { present: "present", absent: "absent", late: "late", leave: "leave", problem: "problem" };
 const FILTERS = ["", "present", "absent", "late", "leave", "problem"] as const;
 
 function DayView() {
@@ -91,6 +93,7 @@ function DayView() {
       <p className="lead-help">
         {data && (problems > 0 ? t("att.dayProblems", { n: num(problems, loc) }) : t("att.dayNoProblems"))}
       </p>
+      {data && data.total > 0 && <Muster parts={dayParts(c)} />}
       <div className="filters">
         <div className="actions" role="group" aria-label={t("att.chooseDay")}>
           <button className="btn quiet" onClick={() => setDate(addDays(date, -1))}>{t("att.previousDay")}</button>
@@ -107,7 +110,7 @@ function DayView() {
           const n = f === "" ? undefined : f === "present" ? present : f === "problem" ? problems : c[f] ?? 0;
           return (
             <button key={f} type="button" className="chip" aria-pressed={status === f} onClick={() => setFilter("status", f)}>
-              {t(`att.filter_${f || "all"}`)}{n !== undefined && <span className="n">{num(n, loc)}</span>}
+              {CHIP_MARK[f] && <i className={`tick k-${CHIP_MARK[f]}`} aria-hidden="true" />}{t(`att.filter_${f || "all"}`)}{n !== undefined && <span className="n">{num(n, loc)}</span>}
             </button>
           );
         })}

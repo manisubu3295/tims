@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { NavLink, Navigate, Route, Routes } from "react-router";
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { api, ApiError, type AuditRow, type UserRow } from "../api";
 import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
@@ -16,37 +16,45 @@ export function Settings() {
   const { t, lang } = useI18n();
   currentLocale = LOCALE[lang];
   const { can } = useAuth();
+  const go = useNavigate(), here = useLocation().pathname.split("/")[2] ?? "employees";
+  type Item = [path: string, label: string];
+  // people and time, pay, this installation, you
+  const groups = ([
+    [["employees", t("settings.employees")], ["shifts", t("settings.shifts")], ["rules", t("settings.rules")], ["leave", t("settings.leave")]],
+    [can("salary.view") && ["salary", t("settings.salary")], ["checklist", t("settings.checklist")]],
+    [can("settings.manage") && ["company", t("settings.company")], can("users.manage") && ["users", t("settings.users")],
+      can("backup.manage") && ["backup", t("settings.backup")], can("audit.view") && ["activity", t("settings.auditLog")]],
+    [["account", t("settings.myAccount")]],
+  ] as (Item | false)[][]).map((g) => g.filter((x): x is Item => !!x)).filter((g) => g.length);
   return (
     <section>
-      <h1 className="lead" style={{ marginBottom: "var(--s5)" }}>{t("settings.title")}</h1>
-      <nav className="tabs" aria-label={t("settings.title")}>
-        <NavLink to="/settings/employees">{t("settings.employees")}</NavLink>
-        <NavLink to="/settings/shifts">{t("settings.shifts")}</NavLink>
-        <NavLink to="/settings/rules">{t("settings.rules")}</NavLink>
-        <NavLink to="/settings/leave">{t("settings.leave")}</NavLink>
-        {can("salary.view") && <NavLink to="/settings/salary">{t("settings.salary")}</NavLink>}
-        <NavLink to="/settings/checklist">{t("settings.checklist")}</NavLink>
-        {can("settings.manage") && <NavLink to="/settings/company">{t("settings.company")}</NavLink>}
-        {can("users.manage") && <NavLink to="/settings/users">{t("settings.users")}</NavLink>}
-        {can("backup.manage") && <NavLink to="/settings/backup">{t("settings.backup")}</NavLink>}
-        {can("audit.view") && <NavLink to="/settings/activity">{t("settings.auditLog")}</NavLink>}
-        <NavLink to="/settings/account">{t("settings.myAccount")}</NavLink>
-      </nav>
-      <Routes>
-        <Route index element={<Navigate to="employees" replace />} />
-        <Route path="employees/*" element={<Employees />} />
-        <Route path="shifts" element={<ShiftsSettings />} />
-        <Route path="rules" element={<RulesSettings />} />
-        <Route path="leave" element={<LeaveSettings />} />
-        {can("salary.view") && <Route path="salary" element={<SalarySettings />} />}
-        <Route path="checklist" element={<Checklist />} />
-        {can("settings.manage") && <Route path="company" element={<Company />} />}
-        {can("users.manage") && <Route path="users" element={<Users />} />}
-        {can("backup.manage") && <Route path="backup" element={<Backup />} />}
-        {can("audit.view") && <Route path="activity" element={<Activity />} />}
-        <Route path="account" element={<Account />} />
-        <Route path="*" element={<Navigate to="/settings/account" replace />} />
-      </Routes>
+      <h1 className="lead">{t("settings.title")}</h1>
+      <div className="settings">
+        <nav className="side-nav" aria-label={t("settings.title")}>
+          {groups.map((g) => <div key={g[0]![0]}>{g.map(([path, label]) => <NavLink key={path} to={`/settings/${path}`}>{label}</NavLink>)}</div>)}
+        </nav>
+        <div className="field settings-pick">
+          <label htmlFor="settings-page" className="visually-hidden">{t("settings.title")}</label>
+          <select id="settings-page" value={here} onChange={(e) => go(`/settings/${e.target.value}`)}>{groups.flat().map(([path, label]) => <option key={path} value={path}>{label}</option>)}</select>
+        </div>
+        <div>
+          <Routes>
+            <Route index element={<Navigate to="employees" replace />} />
+            <Route path="employees/*" element={<Employees />} />
+            <Route path="shifts" element={<ShiftsSettings />} />
+            <Route path="rules" element={<RulesSettings />} />
+            <Route path="leave" element={<LeaveSettings />} />
+            {can("salary.view") && <Route path="salary" element={<SalarySettings />} />}
+            <Route path="checklist" element={<Checklist />} />
+            {can("settings.manage") && <Route path="company" element={<Company />} />}
+            {can("users.manage") && <Route path="users" element={<Users />} />}
+            {can("backup.manage") && <Route path="backup" element={<Backup />} />}
+            {can("audit.view") && <Route path="activity" element={<Activity />} />}
+            <Route path="account" element={<Account />} />
+            <Route path="*" element={<Navigate to="/settings/account" replace />} />
+          </Routes>
+        </div>
+      </div>
     </section>
   );
 }
@@ -66,7 +74,7 @@ function Company() {
   useEffect(() => { api<{ name: string; address: string }>("GET", "/settings/company").then(setF).catch(setError); }, []);
   if (!f) return <ErrorNotice error={error} />;
   return (
-    <form className="form" onSubmit={async (e) => { e.preventDefault(); setError(null); setSaved(false); try { await api("PUT", "/settings/company", f); setSaved(true); } catch (x) { setError(x); } }}>
+    <form className="form" onSubmit={async (e) => { e.preventDefault(); setError(null); setSaved(false); try { await api("PUT", "/settings/company", f); setSaved(true); window.dispatchEvent(new Event("tims:company")); } catch (x) { setError(x); } }}>
       <p className="muted">{t("company.help")}</p>
       <Field label={t("company.name")} value={f.name} maxLength={120} required onChange={(e) => setF({ ...f, name: e.target.value })} />
       <Field label={t("company.address")} value={f.address} maxLength={500} onChange={(e) => setF({ ...f, address: e.target.value })} />

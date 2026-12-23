@@ -8,6 +8,7 @@ interface TodayCounts { date: string; employees: number; counts: Record<DayStatu
 import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { ErrorNotice } from "../components/ui";
+import { Figure, Muster, dayParts } from "../components/Muster";
 import { instant, num, wallClock } from "../format";
 
 export function Home() {
@@ -65,23 +66,30 @@ export function Home() {
         {s.lastImport && t("home.lastReadShort", { when: instant(s.lastImport.at, loc) })} {s.lastPunch && t("home.latestPunch", { when: wallClock(s.lastPunch, loc) })}
       </p>
       {day && day.employees > 0 && (
-        <dl className="facts today section">
-          <div><dt>{t("home.present")}</dt><dd><Link to="/attendance/day?status=present">{num(day.counts.present + day.counts.half_day, loc)}</Link></dd></div>
-          <div><dt>{t("home.absent")}</dt><dd><Link to="/attendance/day?status=absent">{num(day.counts.absent, loc)}</Link></dd></div>
-          <div><dt>{t("home.late")}</dt><dd><Link to="/attendance/day?status=late">{num(day.counts.late, loc)}</Link></dd></div>
-          <div><dt>{t("home.onLeave")}</dt><dd>{num(day.counts.leave, loc)}</dd></div>
-          {day.counts.waiting > 0 && <div><dt>{t("home.waiting")}</dt><dd>{num(day.counts.waiting, loc)}</dd></div>}
-        </dl>
+        <div className="today">
+          <Muster parts={dayParts(day.counts)} />
+          <dl className="figures">
+            <Figure kind="present" label={t("home.present")} value={num(day.counts.present + day.counts.half_day, loc)} to="/attendance/day?status=present" />
+            <Figure kind="late" label={t("home.late")} value={num(day.counts.late, loc)} to="/attendance/day?status=late" />
+            <Figure kind="absent" label={t("home.absent")} value={num(day.counts.absent, loc)} to="/attendance/day?status=absent" />
+            <Figure kind="leave" label={t("home.onLeave")} value={num(day.counts.leave, loc)} />
+            {day.counts.exception > 0 && <Figure kind="problem" label={t("status.exception")} value={num(day.counts.exception, loc)} to="/attendance/day?status=problem" />}
+            {(["weekly_off", "holiday"] as const).map((k) => day.counts[k] > 0 && <Figure key={k} kind="off" label={t(`status.${k}`)} value={num(day.counts[k], loc)} />)}
+            {day.counts.waiting > 0 && <Figure kind="waiting" label={t("home.waiting")} value={num(day.counts.waiting, loc)} />}
+          </dl>
+        </div>
       )}
+      <div className="home-cols">
       <div className="section">
-        <h2>{todo.length + tell.length ? t("home.toFix") : t("home.nothingToFix")}</h2>
-        {todo.length + tell.length > 0 && <ul className="todo">{todo.map((x) => <li key={x.to + x.text}><Link to={x.to}>{x.text}</Link></li>)}{tell.map((x) => <li key={x}>{x}</li>)}</ul>}
+        <h2 style={{ marginBottom: "var(--s3)" }}>{todo.length + tell.length ? t("home.toFix") : t("home.nothingToFix")}</h2>
+        {todo.length + tell.length > 0 && <ul className="todo">{todo.map((x) => <li key={x.to + x.text}><Link to={x.to}>{x.text}<svg width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg></Link></li>)}{tell.map((x) => <li key={x}>{x}</li>)}</ul>}
       </div>
-      <dl className="facts section">
+      <dl className="facts">
         <div><dt>{t("home.employees")}</dt><dd>{num(s.employees, loc)}</dd></div>
         <div><dt>{t("home.machines")}</dt><dd>{num(s.machines, loc)}</dd></div>
         <div><dt>{t("home.punches")}</dt><dd>{num(s.punches, loc)}</dd></div>
       </dl>
+      </div>
       <div className="actions section">
         <Link className="btn quiet" to="/attendance/day">{t("home.seeToday")}</Link>
         {can("punches.import") && <Link className="btn quiet" to="/machines/upload">{t("machines.upload")}</Link>}

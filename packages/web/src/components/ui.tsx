@@ -62,6 +62,7 @@ export function Field({ label, hint, problem, id, ...input }: FieldProps) {
 export function Dialog({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const { t } = useI18n();
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -70,7 +71,12 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
   }, [open]);
   return (
     <dialog ref={ref} aria-labelledby={titleId} onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }}>
-      {open && <div className="dialog-body"><h1 id={titleId}>{title}</h1>{children}</div>}
+      {open && <div className="dialog-body"><h1 id={titleId}>{title}</h1>{children}
+        {/* last in the page order, so opening a form still puts the cursor in its first field */}
+        <button type="button" className="sheet-close" aria-label={t("common.close")} onClick={onClose}>
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" stroke="currentColor" strokeWidth="1.5" /></svg>
+        </button>
+      </div>}
     </dialog>
   );
 }
@@ -109,15 +115,18 @@ export function LangSwitch({ onChange }: { onChange?: (l: "en" | "ta") => void }
 
 export function Solo({ children, steps }: { children: ReactNode; steps?: string }) {
   return (
-    <main className="solo" id="main">
-      <div className="solo-inner">
-        <div className="solo-top">
-          <span className="brand"><img src="/logo.svg" alt="" /><span>{BRAND.productName}</span></span>
-          <LangSwitch />
-        </div>
-        {steps && <p className="steps">{steps}</p>}
-        {children}
+    <div className="solo">
+      <div className="solo-brand">
+        <span className="brand"><img src="/logo.svg" alt="" /><span>{BRAND.productName}</span></span>
+        <div className="solo-marks" aria-hidden="true">{Array.from({ length: 60 }, (_, i) => <i key={i} />)}</div>
       </div>
-    </main>
+      <main className="solo-main" id="main">
+        <div className="solo-top"><LangSwitch /></div>
+        <div className="solo-inner">
+          {steps && <p className="steps">{steps}</p>}
+          {children}
+        </div>
+      </main>
+    </div>
   );
 }

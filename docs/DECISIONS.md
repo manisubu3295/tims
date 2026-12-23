@@ -73,3 +73,5 @@ Each entry: date, decision, reason.
 | 67 | 2026-12-23 | Employee import matches by employee code only; empty cells change nothing; bad rows are left out and listed | A partly filled list must not wipe data. |
 | 68 | 2026-12-23 | Suggested shifts are never saved by themselves | The spec asks for suggestions the Admin confirms. |
 | 69 | 2026-12-23 | Rules for a department, site or person replace that group's earlier ones whole; an empty set from a date means back to everyone's rules | History stays, and stopping needs no deletion. |
+| 70 | 2026-12-23 | Redesign as a business application: navy side menu, top bar, framed tables with fixed headings, side panels instead of pop-ups, grouped settings list. See docs/DESIGN.md | Owner's request: rich, enterprise, minimal. The spec's colours and limits (no gradients, no heavy shadows) are kept. |
+| 71 | 2026-12-23 | Font: Anek Tamil (OFL), bundled, Latin + Tamil in one variable file | Supersedes #22. More weights than Hind Madurai, and its figures line up in columns. |

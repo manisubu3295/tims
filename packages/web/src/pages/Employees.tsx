@@ -14,7 +14,7 @@ export function Employees() {
   const { t } = useI18n();
   return (
     <div>
-      <nav className="subtabs" aria-label={t("settings.employees")}>
+      <nav className="tabs" aria-label={t("settings.employees")}>
         <NavLink to="/settings/employees" end>{t("employees.all")}</NavLink>
         <NavLink to="/settings/employees/numbers">{t("employees.numbers")}</NavLink>
         <NavLink to="/settings/employees/names">{t("employees.missingNames")}</NavLink>
@@ -80,8 +80,8 @@ function AllEmployees() {
             <tbody>
               {data.employees.map((e) => (
                 <tr key={e.id} data-disabled={e.status === "left"}>
-                  <td>{e.nameMissing ? <span className="tag warn">{t("employees.noName")}</span> : e.name}<span className="sub">{e.code}{e.department ? ` · ${e.department}` : ""}</span></td>
-                  <td data-label={t("employees.numbersCol")}>{e.numbers.length ? e.numbers.map((n) => <span key={`${n.sourceId}${n.enrolled}`} className="sub">{n.enrolled} · {n.source}</span>) : <span className="muted">—</span>}</td>
+                  <td>{e.nameMissing ? <span className="tag warn">{t("employees.noName")}</span> : e.name}<span className="sub">{e.code}{e.department ? `, ${e.department}` : ""}</span></td>
+                  <td data-label={t("employees.numbersCol")}>{e.numbers.length ? e.numbers.map((n) => <span key={`${n.sourceId}${n.enrolled}`} className="sub">{n.enrolled}, {n.source}</span>) : <span className="muted">—</span>}</td>
                   <td data-label={t("employees.lastPunch")}>{e.lastPunch ? wallClock(e.lastPunch, loc) : <span className="muted">{t("machines.never")}</span>}</td>
                   <td data-label={t("employees.status")}>{e.status === "left" ? <>{t("employees.left")}{e.leftOn && <span className="sub">{day(e.leftOn, loc)}</span>}</> : t("employees.active")}</td>
                   {can("employees.manage") && <td><button className="btn quiet" onClick={() => { setMessage(null); setEditing(e); }} aria-label={`${t("users.edit")}: ${e.code}`}>{t("users.edit")}</button></td>}
@@ -204,7 +204,7 @@ function Numbers() {
                       onChange={(ev) => setSelected((s) => { const n = { ...s }; if (ev.target.checked) n[k] = { code: one?.code ?? e.enrolled, name: one?.name ?? "" }; else delete n[k]; return n; })} />)}</td>}
                   <td><strong>{e.enrolled}</strong><span className="sub">{e.sourceName}</span></td>
                   <td data-label={t("employees.why")}>
-                    {e.state === "ambiguous" && <>{t("employees.whyAmbiguous", { n: e.people.length })}<ul className="plain small">{e.people.map((p, i) => <li key={i}>{p.code ?? "—"} · {p.name || t("employees.noName")}{p.status === "left" ? ` (${t("employees.left")})` : ""}</li>)}</ul></>}
+                    {e.state === "ambiguous" && <>{t("employees.whyAmbiguous", { n: e.people.length })}<ul className="plain small">{e.people.map((p, i) => <li key={i}>{p.code ?? "—"}, {p.name || t("employees.noName")}{p.status === "left" ? ` (${t("employees.left")})` : ""}</li>)}</ul></>}
                     {e.state === "unmatched" && (one ? (one.name ? t("employees.whyUnmatchedNamed", { name: one.name }) : t("employees.whyUnmatchedCode", { code: one.code ?? "" })) : t("employees.whyUnmatched"))}
                     {e.state === "suggested" && t("employees.whySuggested", { code: e.suggestedCode ?? "", name: e.suggestedName || "" })}
                     {sel && (
@@ -254,7 +254,7 @@ function LinkDialog({ enrolment, onClose, onLinked }: { enrolment: EnrolmentRow;
         <ul className="pick-list">
           {found.map((e) => (
             <li key={e.id}><button type="button" className="pick" onClick={() => link(e.id)}>
-              <span>{e.nameMissing ? t("employees.noName") : e.name}</span><span className="sub">{e.code}{e.numbers.length ? ` · ${e.numbers.map((n) => `${n.enrolled} (${n.source})`).join(", ")}` : ""}</span>
+              <span>{e.nameMissing ? t("employees.noName") : e.name}</span><span className="sub">{e.code}{e.numbers.length ? `, ${e.numbers.map((n) => `${n.enrolled} (${n.source})`).join(", ")}` : ""}</span>
             </button></li>
           ))}
           {found.length === 0 && <li className="muted small">{t("employees.noneFound")}</li>}
@@ -297,7 +297,7 @@ function MissingNames() {
             {data.employees.map((e) => (
               <tr key={e.id}>
                 <td>{e.code}</td>
-                <td data-label={t("employees.numbersCol")}>{e.numbers.map((n) => `${n.enrolled} · ${n.source}`).join(", ") || "—"}</td>
+                <td data-label={t("employees.numbersCol")}>{e.numbers.map((n) => `${n.enrolled}, ${n.source}`).join(", ") || "—"}</td>
                 <td data-label={t("employees.name")}>
                   <input className="cell-input" aria-label={t("employees.nameFor", { code: e.code })} value={names[e.id] ?? ""} maxLength={120} disabled={!can("employees.manage")}
                     onChange={(ev) => setNames((n) => ({ ...n, [e.id]: ev.target.value }))} />

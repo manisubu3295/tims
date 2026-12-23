@@ -62,7 +62,7 @@ export function Machines() {
           <tbody>
             {machines.map((m) => (
               <tr key={m.id} data-disabled={m.status === "ignored"}>
-                <td>{m.name} {!m.reviewed && <span className="tag">{t("reading.newMachine")}</span>}<span className="sub">{m.serial ? t("machines.serial", { serial: m.serial }) : t("machines.noSerial")}{m.site ? ` · ${m.site}` : ""}</span></td>
+                <td>{m.name} {!m.reviewed && <span className="tag">{t("reading.newMachine")}</span>}<span className="sub">{m.serial ? t("machines.serial", { serial: m.serial }) : t("machines.noSerial")}{m.site ? `, ${m.site}` : ""}</span></td>
                 <td data-label={t("machines.system")}>{m.sourceName}</td>
                 <td data-label={t("machines.lastPunch")}>{m.lastPunch ? wallClock(m.lastPunch, loc) : <span className="muted">{t("machines.never")}</span>}</td>
                 <td data-label={t("machines.complete")}>{m.completeUntil ? wallClock(m.completeUntil, loc) : <span className="muted">{t("machines.never")}</span>}</td>
@@ -86,7 +86,7 @@ export function Machines() {
                 {imports.map((i) => (
                   <tr key={i.id}>
                     <td>{instant(i.finishedAt, loc)}</td>
-                    <td data-label={t("machines.file")}>{i.fileName ?? "—"}<span className="sub">{i.sourceName}{i.firstPunch ? ` · ${day(i.firstPunch, loc)} – ${day(i.lastPunch, loc)}` : ""}</span></td>
+                    <td data-label={t("machines.file")}>{i.fileName ?? "—"}<span className="sub">{i.sourceName}{i.firstPunch ? `, ${day(i.firstPunch, loc)} – ${day(i.lastPunch, loc)}` : ""}</span></td>
                     <td data-label={t("machines.added")}>{num(i.added, loc)}</td>
                     <td data-label={t("machines.alreadyStored")}>{num(i.alreadyStored, loc)}</td>
                     <td data-label={t("machines.by")}>{i.byName ?? t("machines.automatic")}</td>

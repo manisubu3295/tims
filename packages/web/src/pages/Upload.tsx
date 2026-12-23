@@ -35,7 +35,7 @@ export function Upload() {
 
   return (
     <section>
-      <p className="steps">{t("upload.stepOf", { n: stepNo, total: order.length })} · <Link to="/machines">{t("upload.backToMachines")}</Link></p>
+      <p className="steps">{t("upload.stepOf", { n: stepNo, total: order.length })}. <Link to="/machines">{t("upload.backToMachines")}</Link></p>
       {step === "choose" && (
         <Choose onReady={(r, src, name, pw) => {
           setSourceId(src); setUploadId(r.upload.id); setFileName(name); setInspect(r.inspect); setPassword(pw);

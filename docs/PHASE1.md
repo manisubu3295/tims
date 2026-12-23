@@ -13,7 +13,7 @@ Pass mark: **installs on a clean offline Windows PC; admin can add an HR user.**
 | Migrations | `packages/db/migrations/*.sql` | Plain SQL, each in a transaction, checksum-locked, run by the API on start |
 | API | `packages/api` | NestJS 12 on Fastify, `/api/v1`, permission checked on every route, audit log |
 | Sign-in and roles | `domain/src/auth.ts` | Admin / HR / Viewer, separate salary switch (never for Viewer), scrypt hashing, 5 failures → 15 min lock, 30 min idle / 12 h absolute sessions, one-time recovery code |
-| Interface | `packages/web` | React 19 + Vite 8, English and Tamil, six menu items, 360 px and up, bundled Hind Madurai font |
+| Interface | `packages/web` | React 19 + Vite 8, English and Tamil, six menu items, 360 px and up, bundled Anek Tamil font |
 | Window | `packages/desktop` | Electron 45: context isolation, sandbox, no Node, every request outside the local address cancelled |
 | Installer | `packages/installer` | One offline `Setup.exe` (Inno Setup 7): checks 64-bit Windows 10/11 and 8 GB, installs services, asks before deleting data on uninstall |
 

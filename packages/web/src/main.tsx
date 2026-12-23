@@ -2,9 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 // Bundled font: Latin + Tamil subsets, no network request.
-import "@fontsource/hind-madurai/400.css";
-import "@fontsource/hind-madurai/500.css";
-import "@fontsource/hind-madurai/600.css";
+import "@fontsource-variable/anek-tamil/index.css";
 import "./styles.css";
 import { applyBrand } from "./brand";
 import { I18nProvider, useI18n } from "./i18n/i18n";

@@ -158,7 +158,7 @@ importers:
 
   packages/web:
     dependencies:
-      '@fontsource/hind-madurai':
+      '@fontsource-variable/anek-tamil':
         specifier: ^5.3.1
         version: 5.3.1
       fflate:
@@ -344,8 +344,8 @@ packages:
   '@fastify/static@10.1.12':
     resolution: {integrity: sha512-D0pmf8OgurIsKiIjxC8ZJP/bCYnUSAiU6PS/se/6Me63UoliAu8FqrzDRX8FdgJMqFMXy45ISlfUZ1Gi6AJnqA==}
 
-  '@fontsource/hind-madurai@5.3.1':
-    resolution: {integrity: sha512-hBnZSXksSXhdqsL42V/3BcZb5I5I8BIA5/1s+BaBBeVEwX9ov6Hg1ihI+S2DXqWRPMtuakXR1wvQq3ZssAclqw==}
+  '@fontsource-variable/anek-tamil@5.3.1':
+    resolution: {integrity: sha512-jsGB3gI2Jyq1jEtgdGyFaeEVFrgqXPgk1Rlyu2bjY7iCf9x/pQlcPHeqPK0sCcS6BU5nvsapLAJ5mi1GQ1huOQ==}
 
   '@isaacs/nonrecursive-glob-match@1.1.9':
     resolution: {integrity: sha512-uXuV6TxU6czn7KUFnzIMwFCv4WJjOQWFViuBHIagewb5IVG4wvziEE6PIecZ68onEFrvfIRFoI1CqsQrKnC3tA==}
@@ -2194,7 +2194,7 @@ snapshots:
       fastq: 1.20.5
       glob: 14.0.9
 
-  '@fontsource/hind-madurai@5.3.1': {}
+  '@fontsource-variable/anek-tamil@5.3.1': {}
 
   '@isaacs/nonrecursive-glob-match@1.1.9': {}
 
