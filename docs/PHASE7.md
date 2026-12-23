@@ -13,7 +13,7 @@
 
 ## Pass mark: 72 hours of continuous reading without a crash or memory growth
 
-**Not yet met: the 72-hour run has not been done.** In its place, a shortened one-hour run (more reads than 72 hours at one every 5 minutes) is still to be recorded here.
+**Not yet met: the 72-hour run has not been done.** In its place, a shortened run did 863 rounds of reading in 58.6 minutes (72 hours at one every 5 minutes is 864). After every round all punches were stored once, 172,610 at the end. Memory did not grow: application 112 to 100 MB, reader 194 to 189 MB (second quarter of the run against the last). Windows ran low on memory and the run was stopped 1.4 minutes early, so its closing checks did not run. It cannot show faults that depend on days passing.
 
 The real run, on a PC that stays on and awake:
 
