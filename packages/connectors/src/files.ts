@@ -73,6 +73,16 @@ export async function inspectFile(path: string, fileName: string, o: ReadOptions
     sample: t.rows.slice(0, SAMPLE_ROWS), suggested, ...(encoding ? { encoding } : {}) };
 }
 
+/** Every row of a text file or sheet as it stands, headings included: for lists that are not punches. */
+export async function readRows(path: string, fileName: string, o: ReadOptions = {}): Promise<{ rows: string[][]; containers: Container[]; container: string | null }> {
+  const buf = readFile(path), format = detectFormat(buf.subarray(0, 64), fileName);
+  if (format === "access") throw new ConnectorError("unsupported_type", { ext: "mdb" });
+  const { t, containers, container } = await tabularFor(format, buf, { ...o, hasHeader: false });
+  if (!t.rows.length) throw new ConnectorError("empty_file");
+  return { rows: t.rows.slice(0, MAX_LIST_ROWS + 1), containers, container };
+}
+export const MAX_LIST_ROWS = 20_000;
+
 /** Full read into punches. Access files with a known profile ignore the mapping. */
 export async function parseFile(path: string, fileName: string, o: ReadOptions = {}): Promise<ParseResult> {
   const buf = readFile(path);

@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { Transform, type Readable } from "node:stream";
 import { z } from "zod";
 import {
-  ConnectorError, inspectIsolated, mappingProblems, parseIsolated, MAX_FILE_BYTES,
+  ConnectorError, inspectIsolated, mappingProblems, parseIsolated, rowsIsolated, MAX_FILE_BYTES, MAX_LIST_ROWS,
   type InspectResult, type Mapping, type ParseResult, type ReadOptions,
 } from "@tims/connectors";
 import { DEFAULT_TENANT_ID } from "@tims/domain";
@@ -118,6 +118,14 @@ export class UploadsService {
     if (u.imported_at) throw new AppError("upload_already_imported", 409);
     if (!existsSync(join(this.dir, u.stored_name))) throw new AppError("upload_expired", 410);
     return u;
+  }
+
+  /** A stored file as plain rows (an employee list). */
+  async table(me: SessionUser, id: string, container?: string) {
+    const u = await this.upload(this.pool, me, id);
+    const t = await rowsIsolated(join(this.dir, u.stored_name), u.file_name, container ? { container } : {}).catch(connectorToApp);
+    if (t.rows.length > MAX_LIST_ROWS) throw new AppError("list_too_long", 422, { max: MAX_LIST_ROWS });
+    return t;
   }
 
   private async source(q: Q, id: string): Promise<SourceRow> {

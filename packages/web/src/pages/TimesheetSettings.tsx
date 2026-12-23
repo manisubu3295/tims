@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { api, ApiError, type Assignment, type BreakRule, type ChecklistItem, type EmployeeRow, type Holiday, type LeaveType, type PayGroup, type Rules, type Shift } from "../api";
+import { api, ApiError, type Assignment, type BreakRule, type ChecklistItem, type Holiday, type LeaveType, type PayGroup, type RuleHistory, type Rules, type Shift, type SuggestedShift } from "../api";
 import { useAuth } from "../auth";
 import { LOCALE, hasKey, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice } from "../components/ui";
-import { day, hhmm, instant, today } from "../format";
+import { day, hhmm, instant, num, today } from "../format";
+import { RuleExceptions, WhoFields, whoReady, whoValue, type Who } from "./RuleExceptions";
 
 type T = (k: string, v?: Record<string, string | number>) => string;
 const DOW = [1, 2, 3, 4, 5, 6, 0];
@@ -22,6 +23,8 @@ export function ShiftsSettings() {
   const [error, setError] = useState<unknown>(null);
   const [editing, setEditing] = useState<Shift | "new" | null>(null);
   const [assigning, setAssigning] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [initial, setInitial] = useState<SuggestedShift | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
@@ -36,7 +39,8 @@ export function ShiftsSettings() {
     <div>
       <div className="page-head">
         <p className="muted" style={{ maxWidth: "62ch" }}>{shifts?.length ? t("shifts.intro") : t("shifts.empty")}</p>
-        {edit && <button className="btn" onClick={() => { setMessage(null); setEditing("new"); }}>{t("shifts.add")}</button>}
+        {edit && <div className="actions"><button className="btn" onClick={() => { setMessage(null); setInitial(null); setEditing("new"); }}>{t("shifts.add")}</button>
+          <button className="btn quiet" onClick={() => { setMessage(null); setSuggesting(true); }}>{t("shifts.suggest")}</button></div>}
       </div>
       {message && <Notice kind="success">{message}</Notice>}
       <ErrorNotice error={error} />
@@ -80,7 +84,8 @@ export function ShiftsSettings() {
           )}
         </div>
       )}
-      {editing && <ShiftForm shift={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); setMessage(m); void load(); }} />}
+      {suggesting && <SuggestShifts onClose={() => setSuggesting(false)} onUse={(s) => { setSuggesting(false); setInitial(s); setEditing("new"); }} />}
+      {editing && <ShiftForm shift={editing === "new" ? null : editing} initial={initial} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); setMessage(m); void load(); }} />}
       {assigning && shifts && <AssignForm shifts={shifts.filter((s) => s.active)} onClose={() => setAssigning(false)} onSaved={(m) => { setAssigning(false); setMessage(m); void load(); }} />}
     </div>
   );
@@ -96,11 +101,45 @@ const NEW_BREAK: BreakRule = { name: "Lunch", kind: "fixed", start: "13:00", end
 const toMin = (hm: string) => { const [h, m] = hm.split(":").map(Number); return (h ?? 0) * 60 + (m ?? 0); };
 const toHm = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 
-function ShiftForm({ shift, onClose, onSaved }: { shift: Shift | null; onClose: () => void; onSaved: (m: string) => void }) {
+/** A length of time as hours:minutes (8:00, 8:30 or just 8). Not a clock time, so never "8:00 am". */
+function Length({ value, onChange, ...rest }: { label: string; hint?: string; disabled?: boolean; value: string; onChange: (hm: string) => void }) {
+  const show = (v: string) => v.replace(/^0(\d)/, "$1");
+  const [text, setText] = useState(show(value));
+  return <Field {...rest} value={text} required maxLength={5} pattern="([01]?[0-9]|2[0-3])(:[0-5][0-9])?" placeholder="8:00" onBlur={() => setText(show(value))}
+    onChange={(e) => { const v = e.target.value.trim(); setText(v); const m = /^([01]?\d|2[0-3])(?::([0-5]\d))?$/.exec(v); if (m) onChange(`${m[1]!.padStart(2, "0")}:${m[2] ?? "00"}`); }} />;
+}
+
+/** Shift times read from the punches. Nothing is saved until the Admin checks one and saves it. */
+function SuggestShifts({ onClose, onUse }: { onClose: () => void; onUse: (s: SuggestedShift) => void }) {
+  const { t, lang } = useI18n();
+  const loc = LOCALE[lang];
+  const [list, setList] = useState<SuggestedShift[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => { api<{ suggestions: SuggestedShift[] }>("GET", "/settings/shifts/suggested").then((r) => setList(r.suggestions)).catch(setError); }, []);
+  return (
+    <Dialog open onClose={onClose} title={t("shifts.suggestTitle")}>
+      <p className="muted">{t("shifts.suggestHelp")}</p>
+      <ErrorNotice error={error} />
+      {!list && !error && <p className="muted" role="status">{t("app.loading")}</p>}
+      {list?.length === 0 && <Notice>{t("shifts.suggestNone")}</Notice>}
+      {!!list?.length && <ul className="history">{list.map((s) => (
+        <li key={s.start + s.end}>
+          <strong>{t("shifts.fromTo", { start: s.start, end: s.end })}</strong>
+          <span className="sub">{t("shifts.suggestSeen", { n: num(s.people, loc), percent: Math.round(s.share * 100) })}</span>
+          {s.exists ? <span className="sub">{t("shifts.suggestExists")}</span> : <button className="btn quiet" onClick={() => onUse(s)}>{t("shifts.suggestUse")}</button>}
+        </li>
+      ))}</ul>}
+      <div className="actions" style={{ marginTop: "var(--s4)" }}><button className="btn quiet" onClick={onClose}>{t("common.close")}</button></div>
+    </Dialog>
+  );
+}
+
+function ShiftForm({ shift, initial, onClose, onSaved }: { shift: Shift | null; initial: SuggestedShift | null; onClose: () => void; onSaved: (m: string) => void }) {
   const { t } = useI18n();
+  const from = shift ? null : initial, length = from ? toMin(from.end) - toMin(from.start) + (from.crossesMidnight ? 1440 : 0) : 540, whole = Math.min(480, length);
   const [f, setF] = useState(() => ({
-    name: shift?.name ?? "", start: shift?.start ?? "09:00", end: shift?.end ?? "18:00", graceLate: String(shift?.graceLateMinutes ?? 10), graceEarly: String(shift?.graceEarlyMinutes ?? 10),
-    full: toHm(shift?.fullDayMinutes ?? 480), half: toHm(shift?.halfDayMinutes ?? 240), early: toHm(shift?.earlyWindowMinutes ?? 180), late: toHm(shift?.lateWindowMinutes ?? 240),
+    name: shift?.name ?? "", start: shift?.start ?? from?.start ?? "09:00", end: shift?.end ?? from?.end ?? "18:00", graceLate: String(shift?.graceLateMinutes ?? 10), graceEarly: String(shift?.graceEarlyMinutes ?? 10),
+    full: toHm(shift?.fullDayMinutes ?? whole), half: toHm(shift?.halfDayMinutes ?? Math.floor(whole / 2)), early: toHm(shift?.earlyWindowMinutes ?? 180), late: toHm(shift?.lateWindowMinutes ?? 240),
     active: shift?.active ?? true,
   }));
   const [breaks, setBreaks] = useState<BreakRule[]>(shift?.breaks ?? []);
@@ -134,15 +173,15 @@ function ShiftForm({ shift, onClose, onSaved }: { shift: Shift | null; onClose: 
           <Field label={t("shifts.graceEarly")} hint={t("shifts.minutesHint")} type="number" min={0} max={240} value={f.graceEarly} onChange={(e) => setF({ ...f, graceEarly: e.target.value })} />
         </div>
         <div className="row2">
-          <Field label={t("shifts.fullDay")} hint={t("shifts.hoursHint")} type="time" value={f.full} onChange={(e) => setF({ ...f, full: e.target.value })} />
-          <Field label={t("shifts.halfDay")} hint={t("shifts.hoursHint")} type="time" value={f.half} onChange={(e) => setF({ ...f, half: e.target.value })} />
+          <Length label={t("shifts.fullDay")} hint={t("shifts.hoursHint")} value={f.full} onChange={(v) => setF({ ...f, full: v })} />
+          <Length label={t("shifts.halfDay")} hint={t("shifts.hoursHint")} value={f.half} onChange={(v) => setF({ ...f, half: v })} />
         </div>
         <details className="more">
           <summary>{t("shifts.windows")}</summary>
           <p className="muted small" style={{ margin: "var(--s2) 0 var(--s3)" }}>{t("shifts.windowsHelp")}</p>
           <div className="row2">
-            <Field label={t("shifts.earlyWindow")} type="time" value={f.early} onChange={(e) => setF({ ...f, early: e.target.value })} />
-            <Field label={t("shifts.lateWindow")} type="time" value={f.late} onChange={(e) => setF({ ...f, late: e.target.value })} />
+            <Length label={t("shifts.earlyWindow")} value={f.early} onChange={(v) => setF({ ...f, early: v })} />
+            <Length label={t("shifts.lateWindow")} value={f.late} onChange={(v) => setF({ ...f, late: v })} />
           </div>
         </details>
 
@@ -190,7 +229,7 @@ function BreakEditor({ b, onChange, onRemove }: { b: BreakRule; onChange: (b: Br
           </select></div>
       </div>
       {b.mode === "auto"
-        ? <Field label={t("breaks.after")} hint={t("breaks.afterHint")} type="time" value={toHm(b.afterMinutes ?? 300)} onChange={(e) => set({ afterMinutes: toMin(e.target.value) })} />
+        ? <Length label={t("breaks.after")} hint={t("breaks.afterHint")} value={toHm(b.afterMinutes ?? 300)} onChange={(v) => set({ afterMinutes: toMin(v) })} />
         : (
           <>
             <p className="muted small">{t("breaks.measuredNote")}</p>
@@ -210,45 +249,26 @@ function BreakEditor({ b, onChange, onRemove }: { b: BreakRule; onChange: (b: Br
 
 function AssignForm({ shifts, onClose, onSaved }: { shifts: Shift[]; onClose: () => void; onSaved: (m: string) => void }) {
   const { t } = useI18n();
-  const [scope, setScope] = useState<Assignment["scope"]>("company");
-  const [value, setValue] = useState("");
-  const [employee, setEmployee] = useState<EmployeeRow | null>(null);
-  const [found, setFound] = useState<EmployeeRow[]>([]);
+  const [who, setWho] = useState<Who>({ scope: "company", value: "", employee: null });
   const [kind, setKind] = useState<Assignment["kind"]>("fixed");
   const [picked, setPicked] = useState<string[]>(shifts[0] ? [shifts[0].id] : []);
   const [from, setFrom] = useState(today());
   const [rotationStart, setRotationStart] = useState(today());
   const [error, setError] = useState<unknown>(null);
-  useEffect(() => {
-    if (scope !== "employee" || value.trim().length < 1 || employee) return;
-    const h = setTimeout(() => { api<{ employees: EmployeeRow[] }>("GET", `/employees?q=${encodeURIComponent(value.trim())}&pageSize=8`).then((r) => setFound(r.employees)).catch(() => {}); }, 200);
-    return () => clearTimeout(h);
-  }, [scope, value, employee]);
   const toggle = (id: string) => setPicked((p) => (kind === "fixed" ? [id] : p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const need = kind === "fixed" ? 1 : kind === "double" ? 2 : 2;
-  const ok = (kind === "fixed" ? picked.length === 1 : kind === "double" ? picked.length === 2 : picked.length >= 2) && (scope === "company" || (scope === "employee" ? !!employee : !!value.trim()));
+  const ok = (kind === "fixed" ? picked.length === 1 : kind === "double" ? picked.length === 2 : picked.length >= 2) && whoReady(who);
   return (
     <Dialog open onClose={onClose} title={t("assign.add")}>
       <form className="form" onSubmit={async (e) => {
         e.preventDefault(); setError(null);
         try {
-          await api("POST", "/settings/shift-assignments", { scope, scopeValue: scope === "company" ? "" : scope === "employee" ? employee!.id : value.trim(),
+          await api("POST", "/settings/shift-assignments", { scope: who.scope, scopeValue: whoValue(who),
             kind, shiftIds: picked, effectiveFrom: from, rotationStart: kind === "rotation" ? rotationStart : null });
           onSaved(t("assign.saved"));
         } catch (x) { setError(x); }
       }}>
-        <fieldset className="radio-list"><legend>{t("assign.who")}</legend>
-          {(["company", "department", "site", "employee"] as const).map((s) => (
-            <label className="radio" key={s}><input type="radio" name="scope" checked={scope === s} onChange={() => { setScope(s); setValue(""); setEmployee(null); }} /><span>{t(`assign.who_${s}`)}</span></label>
-          ))}
-        </fieldset>
-        {(scope === "department" || scope === "site") && <Field label={t(`assign.who_${scope}`)} value={value} maxLength={80} onChange={(e) => setValue(e.target.value)} hint={t("assign.nameHint")} />}
-        {scope === "employee" && (employee
-          ? <p>{employee.name || employee.code} <span className="muted">{employee.code}</span> <button type="button" className="btn link" onClick={() => { setEmployee(null); setValue(""); }}>{t("assign.change")}</button></p>
-          : <>
-              <Field label={t("employees.search")} value={value} onChange={(e) => setValue(e.target.value)} />
-              {found.length > 0 && <ul className="pick-list">{found.map((x) => <li key={x.id}><button type="button" className="pick" onClick={() => setEmployee(x)}>{x.name || x.code}<span className="sub">{x.code}</span></button></li>)}</ul>}
-            </>)}
+        <WhoFields who={who} setWho={setWho} scopes={["company", "department", "site", "employee"]} />
         <div className="field"><label htmlFor="ak">{t("assign.kind")}</label>
           <select id="ak" value={kind} onChange={(e) => { const k = e.target.value as Assignment["kind"]; setKind(k); if (k === "fixed") setPicked((p) => p.slice(0, 1)); }}>
             {(["fixed", "double", "rotation", "auto"] as const).map((k) => <option key={k} value={k}>{t(`assign.kindName_${k}`)}</option>)}
@@ -295,12 +315,13 @@ export function RulesSettings() {
   const { can } = useAuth();
   const edit = can("settings.manage");
   const [rules, setRules] = useState<Rules | null>(null);
+  const [history, setHistory] = useState<RuleHistory[]>([]);
   const [from, setFrom] = useState(today());
   const [error, setError] = useState<unknown>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [groups, setGroups] = useState<(PayGroup & { employees: number; hasLocks: boolean })[]>([]);
   const load = useCallback(() => {
-    api<{ rules: Rules }>("GET", "/settings/rules").then((r) => setRules(r.rules)).catch(setError);
+    api<{ rules: Rules; history: RuleHistory[] }>("GET", "/settings/rules").then((r) => { setRules(r.rules); setHistory(r.history); }).catch(setError);
     api<{ payGroups: (PayGroup & { employees: number; hasLocks: boolean })[] }>("GET", "/settings/pay-groups").then((r) => setGroups(r.payGroups)).catch(setError);
   }, []);
   useEffect(load, [load]);
@@ -343,10 +364,10 @@ export function RulesSettings() {
           <Field label={t("rules.dayChange")} hint={t("rules.dayChangeHint")} type="time" disabled={!edit} value={rules.dayChangeTime} onChange={(e) => set({ dayChangeTime: e.target.value })} />
         </div>
         <div className="row2">
-          <Field label={t("rules.noShiftFull")} hint={t("rules.noShiftHint")} type="time" disabled={!edit} value={toHm(rules.noShiftFullDayMinutes)} onChange={(e) => set({ noShiftFullDayMinutes: toMin(e.target.value) })} />
-          <Field label={t("rules.noShiftHalf")} type="time" disabled={!edit} value={toHm(rules.noShiftHalfDayMinutes)} onChange={(e) => set({ noShiftHalfDayMinutes: toMin(e.target.value) })} />
+          <Length label={t("rules.noShiftFull")} hint={t("rules.noShiftHint")} disabled={!edit} value={toHm(rules.noShiftFullDayMinutes)} onChange={(v) => set({ noShiftFullDayMinutes: toMin(v) })} />
+          <Length label={t("rules.noShiftHalf")} disabled={!edit} value={toHm(rules.noShiftHalfDayMinutes)} onChange={(v) => set({ noShiftHalfDayMinutes: toMin(v) })} />
         </div>
-        <Field label={t("rules.longDay")} hint={t("rules.longDayHint")} type="time" disabled={!edit} value={toHm(Math.min(rules.longDayMinutes, 1439))} onChange={(e) => set({ longDayMinutes: toMin(e.target.value) })} />
+        <Length label={t("rules.longDay")} hint={t("rules.longDayHint")} disabled={!edit} value={toHm(Math.min(rules.longDayMinutes, 1439))} onChange={(v) => set({ longDayMinutes: toMin(v) })} />
 
         <fieldset className="radio-list" disabled={!edit}>
           <legend>{t("rules.overtime")}</legend>
@@ -368,6 +389,11 @@ export function RulesSettings() {
                 {DOW.map((d) => <option key={d} value={d}>{dowName(d, loc)}</option>)}
               </select></div>
           )}
+          <div className="row2">
+            <Field label={t("rules.otMaxDay")} hint={t("rules.otMaxHint")} type="number" min={0} max={24} step={0.25} value={rules.overtime.maxDailyMinutes ? String(rules.overtime.maxDailyMinutes / 60) : ""} onChange={(e) => ot({ maxDailyMinutes: Math.round(Number(e.target.value) * 60) || null })} />
+            <Field label={t("rules.otMaxWeek")} hint={t("rules.otMaxHint")} type="number" min={0} max={168} step={0.25} value={rules.overtime.maxWeeklyMinutes ? String(rules.overtime.maxWeeklyMinutes / 60) : ""} onChange={(e) => ot({ maxWeeklyMinutes: Math.round(Number(e.target.value) * 60) || null })} />
+          </div>
+          <p className="muted small">{t("rules.otMaxNote")}</p>
           <p className="muted small">{t("rules.otRatesLater")}</p>
         </fieldset>
         {edit && (
@@ -379,6 +405,8 @@ export function RulesSettings() {
         {message && <Notice kind="success">{message}</Notice>}
         <ErrorNotice error={error} />
       </form>
+
+      <RuleExceptions history={history} edit={edit} onSaved={(m) => { setMessage(m); load(); }} />
 
       <div className="section">
         <h2>{t("groups.title")}</h2>

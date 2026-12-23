@@ -68,3 +68,8 @@ Each entry: date, decision, reason.
 | 62 | 2026-12-23 | Setup saves the database and moves the old program aside before copying new files; if the new version does not start, both come back | Spec: roll back if an upgrade fails. |
 | 63 | 2026-12-23 | After a hard stop, the reader ends database helper processes left over from our own folder whose parent is gone | Found by the crash test: they can block every restart of the database until the PC is rebooted. |
 | 64 | 2026-12-23 | Signing uses a certificate from the Windows store, named by `TIMS_SIGN_THUMBPRINT`; without one the build says NOT SIGNED | No key or password is ever in the repository or a log. |
+| 65 | 2026-12-23 | The 72-hour and other stress runs are postponed; functions first | Owner's decision. |
+| 66 | 2026-12-23 | Overtime limits warn and ask for approval; they never cut hours. The weekly limit is shown before approval and does not block it | Hours worked must stay visible; HR decides what is paid. |
+| 67 | 2026-12-23 | Employee import matches by employee code only; empty cells change nothing; bad rows are left out and listed | A partly filled list must not wipe data. |
+| 68 | 2026-12-23 | Suggested shifts are never saved by themselves | The spec asks for suggestions the Admin confirms. |
+| 69 | 2026-12-23 | Rules for a department, site or person replace that group's earlier ones whole; an empty set from a date means back to everyone's rules | History stays, and stopping needs no deletion. |

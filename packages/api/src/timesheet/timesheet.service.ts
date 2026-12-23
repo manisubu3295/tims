@@ -94,19 +94,29 @@ export class TimesheetService {
   async check(db: Db, group: PayGroup, from: string) {
     const p = periodFor(group, from);
     if (p.from !== from) throw new AppError("not_a_period_start", 400);
-    const { views } = await this.compute(p.from, p.to, await this.groupEmployeeIds(db, group, p.from, p.to), db);
+    const { views, loaded } = await this.compute(p.from, p.to, await this.groupEmployeeIds(db, group, p.from, p.to), db);
     let exceptions = 0, waitingDays = 0, otToApprove = 0;
     for (const v of views) for (const d of v.days) {
       if (d.status === "exception") exceptions++;
       if (d.status === "waiting") waitingDays++;
       if (d.otMinutes > 0 && d.otApprovedMinutes === null) otToApprove++;
     }
+    // overtime over the weekly limit: shown before approval, never cut
+    const overWeekly: { code: string; name: string; from: string; otMinutes: number; limit: number }[] = [];
+    for (const v of views) {
+      const rulesOn = new Map(loaded.inputs.get(v.employee.id)?.days.map((d) => [d.date, d.rules]) ?? []);
+      for (const w of v.weeks) {
+        const days = v.days.filter((d) => d.date >= w.from && d.date <= w.to), limit = days.length ? rulesOn.get(days[0]!.date)?.overtime.maxWeeklyMinutes : null;
+        const otMinutes = w.otMinutes + days.reduce((a, d) => a + d.otMinutes, 0);
+        if (limit && otMinutes > limit) overWeekly.push({ code: v.employee.code, name: v.employee.name, from: w.from, otMinutes, limit });
+      }
+    }
     const machines = await db.query(
       `SELECT id, name, to_char(complete_until, 'YYYY-MM-DD HH24:MI:SS') "completeUntil" FROM machine
         WHERE tenant_id = $1 AND status = 'included' AND (complete_until IS NULL OR complete_until < $2::date + time '23:59:59') ORDER BY name`,
       [DEFAULT_TENANT_ID, p.to]);
     const lock = (await db.query(`SELECT id FROM period_lock WHERE pay_group_id = $1 AND from_day = $2`, [group.id, p.from])).rows[0];
-    return { ...p, employees: views.length, exceptions, waitingDays, otToApprove, waitingMachines: machines.rows, locked: !!lock, lockId: lock?.id ?? null, views };
+    return { ...p, employees: views.length, exceptions, waitingDays, otToApprove, overWeekly, waitingMachines: machines.rows, locked: !!lock, lockId: lock?.id ?? null, views };
   }
 
   async groupEmployeeIds(db: Db, group: PayGroup, from: string, to: string): Promise<string[]> {

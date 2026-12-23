@@ -1,10 +1,10 @@
 import { Worker } from "node:worker_threads";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
-import type { InspectResult, ParseResult, ReadOptions } from "./types";
+import type { Container, InspectResult, ParseResult, ReadOptions } from "./types";
 import { ConnectorError } from "./types";
 
-export type WorkerJob = { op: "inspect" | "parse"; path: string; fileName: string; options: ReadOptions };
+export type WorkerJob = { op: "inspect" | "parse" | "rows"; path: string; fileName: string; options: ReadOptions };
 
 // compiled worker next to this file; from source (tests) use the built copy
 const WORKER = existsSync(join(__dirname, "worker.js")) ? join(__dirname, "worker.js") : join(__dirname, "..", "dist", "worker.js");
@@ -34,6 +34,10 @@ function runWorker<T>(job: WorkerJob, limits: Limits): Promise<T> {
 /** Look at a file in an isolated worker with time and memory limits. */
 export function inspectIsolated(path: string, fileName: string, options: ReadOptions = {}, limits = DEFAULT_LIMITS) {
   return runWorker<InspectResult>({ op: "inspect", path, fileName, options }, limits);
+}
+/** Read a list (employees) in an isolated worker. */
+export function rowsIsolated(path: string, fileName: string, options: ReadOptions = {}, limits = DEFAULT_LIMITS) {
+  return runWorker<{ rows: string[][]; containers: Container[]; container: string | null }>({ op: "rows", path, fileName, options }, limits);
 }
 /** Read a whole file into punches in an isolated worker with time and memory limits. */
 export function parseIsolated(path: string, fileName: string, options: ReadOptions = {}, limits = DEFAULT_LIMITS) {

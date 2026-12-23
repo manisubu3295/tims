@@ -192,7 +192,9 @@ dialog[open] { animation: rise 160ms ease-out; }
 
 /* ---- Phase 2: upload, machines, employees ---- */
 .notice.warn { border-left-color: var(--warning); }
-.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); }
+/* a fieldset is never narrower than its content unless told so: long Tamil options would push it off a phone */
+fieldset { min-width: 0; }
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); }
 .filters { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: flex-end; margin-top: var(--s5); }
 .filters .field { min-width: 160px; }
 .filters .actions { padding-bottom: 2px; }
@@ -225,7 +227,7 @@ ul.todo { list-style: none; padding: 0; margin: var(--s2) 0 0; display: flex; fl
 .pick:hover, .pick:focus-visible { border-color: var(--ink); outline: none; }
 .pick .sub { display: block; font-size: var(--fs-small); color: var(--muted); }
 @media (max-width: 900px) {
-  .row2, .machine-choice { grid-template-columns: 1fr; }
+  .row2, .machine-choice { grid-template-columns: minmax(0, 1fr); }
   /* sideways scrolling hides tabs on a phone with no hint: wrap instead */
   .tabs { flex-wrap: wrap; row-gap: var(--s1); column-gap: var(--s4); overflow: visible; }
 }

@@ -186,8 +186,12 @@ export interface Assignment {
 export interface Rules {
   repeatGapMinutes: number; dayChangeTime: string; missingPunch: "exception" | "half_day" | "absent"; weekStart: number; weeklyOffDays: number[];
   offDayWork: "overtime" | "extra_day"; holidayWork: "overtime" | "extra_day"; longDayMinutes: number; noShiftFullDayMinutes: number; noShiftHalfDayMinutes: number;
-  overtime: { minMinutes: number; roundingMinutes: number; basis: "daily" | "weekly"; weeklyThresholdMinutes: number; requireApproval: boolean };
+  overtime: { minMinutes: number; roundingMinutes: number; basis: "daily" | "weekly"; weeklyThresholdMinutes: number; requireApproval: boolean; maxDailyMinutes: number | null; maxWeeklyMinutes: number | null };
 }
+export type Scope = "company" | "site" | "department" | "employee";
+export interface RuleHistory { id: string; scope: Scope; scopeValue: string; effectiveFrom: string; employeeLabel: string | null;
+  rules: Partial<Omit<Rules, "overtime">> & { overtime?: Partial<Rules["overtime"]> } }
+export interface SuggestedShift { start: string; end: string; crossesMidnight: boolean; days: number; people: number; share: number; exists: boolean }
 export interface LeaveType { id: string; name: string; paid: boolean; halfAllowed: boolean; yearlyDays: number | null; active: boolean }
 export interface Holiday { id: string; day: string; name: string; site: string | null }
 export type Frequency = "weekly" | "biweekly" | "semi_monthly" | "monthly" | "custom";
@@ -214,5 +218,6 @@ export interface PeriodRow { from: string; to: string; lock: { id: string; locke
 export interface PeriodCheck {
   from: string; to: string; employees: number; exceptions: number; waitingDays: number; otToApprove: number; locked: boolean; lockId: string | null;
   waitingMachines: { id: string; name: string; completeUntil: string | null }[];
+  overWeekly: { code: string; name: string; from: string; otMinutes: number; limit: number }[];
 }
 export interface ChecklistItem { item: string; confirmed: boolean; updatedAt?: string; byName?: string | null }

@@ -26,6 +26,7 @@ export function Settings() {
         <NavLink to="/settings/leave">{t("settings.leave")}</NavLink>
         {can("salary.view") && <NavLink to="/settings/salary">{t("settings.salary")}</NavLink>}
         <NavLink to="/settings/checklist">{t("settings.checklist")}</NavLink>
+        {can("settings.manage") && <NavLink to="/settings/company">{t("settings.company")}</NavLink>}
         {can("users.manage") && <NavLink to="/settings/users">{t("settings.users")}</NavLink>}
         {can("backup.manage") && <NavLink to="/settings/backup">{t("settings.backup")}</NavLink>}
         {can("audit.view") && <NavLink to="/settings/activity">{t("settings.auditLog")}</NavLink>}
@@ -39,6 +40,7 @@ export function Settings() {
         <Route path="leave" element={<LeaveSettings />} />
         {can("salary.view") && <Route path="salary" element={<SalarySettings />} />}
         <Route path="checklist" element={<Checklist />} />
+        {can("settings.manage") && <Route path="company" element={<Company />} />}
         {can("users.manage") && <Route path="users" element={<Users />} />}
         {can("backup.manage") && <Route path="backup" element={<Backup />} />}
         {can("audit.view") && <Route path="activity" element={<Activity />} />}
@@ -52,6 +54,27 @@ export function Settings() {
 let currentLocale = "en-IN";
 function fmt(ts: string | null, never: string) {
   return ts ? new Date(ts).toLocaleString(currentLocale, { dateStyle: "medium", timeStyle: "short" }) : never;
+}
+
+/* ---------------- Company ---------------- */
+
+function Company() {
+  const { t } = useI18n();
+  const [f, setF] = useState<{ name: string; address: string } | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { api<{ name: string; address: string }>("GET", "/settings/company").then(setF).catch(setError); }, []);
+  if (!f) return <ErrorNotice error={error} />;
+  return (
+    <form className="form" onSubmit={async (e) => { e.preventDefault(); setError(null); setSaved(false); try { await api("PUT", "/settings/company", f); setSaved(true); } catch (x) { setError(x); } }}>
+      <p className="muted">{t("company.help")}</p>
+      <Field label={t("company.name")} value={f.name} maxLength={120} required onChange={(e) => setF({ ...f, name: e.target.value })} />
+      <Field label={t("company.address")} value={f.address} maxLength={500} onChange={(e) => setF({ ...f, address: e.target.value })} />
+      {saved && <Notice kind="success">{t("company.saved")}</Notice>}
+      <ErrorNotice error={error} />
+      <div className="actions"><button className="btn" type="submit" disabled={!f.name.trim()}>{t("common.save")}</button></div>
+    </form>
+  );
 }
 
 /* ---------------- Users ---------------- */

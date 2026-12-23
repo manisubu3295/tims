@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
-import { DEFAULT_RULES, DEFAULT_TENANT_ID, resolveRules } from "@tims/domain";
+import { DEFAULT_RULES, DEFAULT_TENANT_ID, resolveRules, suggestShifts } from "@tims/domain";
 import { PG_POOL } from "../tokens";
 import { AppError, parse } from "../errors";
 import { CurrentUser, Needs } from "../auth/guard";
@@ -44,6 +44,7 @@ const ShiftBody = z.object({
 const OvertimePatch = z.object({
   minMinutes: Min(600), roundingMinutes: z.number().int().min(1).max(120), basis: z.enum(["daily", "weekly"]),
   weeklyThresholdMinutes: Min(10080), requireApproval: z.boolean(),
+  maxDailyMinutes: z.number().int().min(1).max(1440).nullable(), maxWeeklyMinutes: z.number().int().min(1).max(10080).nullable(),
 }).partial();
 const RulesPatch = z.object({
   repeatGapMinutes: Min(60), dayChangeTime: Time, missingPunch: z.enum(["exception", "half_day", "absent"]),
@@ -170,6 +171,37 @@ export class TimesheetSettingsController {
     return { ok: true };
   }
 
+  /** Likely shift times from the last 45 days of punches. Nothing is stored until the Admin saves one as a shift. */
+  @Get("shifts/suggested") @Needs("settings.manage")
+  async suggested() {
+    const r = await this.pool.query<{ who: string; minute: number }>(
+      `SELECT m.source_id || '|' || p.enrolled who, (extract(epoch FROM p.punch_at) / 60)::int "minute" FROM raw_punch p JOIN machine m ON m.id = p.machine_id
+        WHERE m.tenant_id = $1 AND m.status = 'included' AND p.punch_at >= (SELECT max(x.punch_at) FROM raw_punch x) - interval '45 days'`, [DEFAULT_TENANT_ID]);
+    const have = new Set((await this.pool.query("SELECT to_char(start_time, 'HH24:MI') || to_char(end_time, 'HH24:MI') k FROM shift WHERE tenant_id = $1", [DEFAULT_TENANT_ID])).rows.map((x) => x.k));
+    return { suggestions: suggestShifts(r.rows).map((s) => ({ ...s, exists: have.has(s.start + s.end) })) };
+  }
+
+  // ---------- company ----------
+  @Get("company") @Needs("attendance.view")
+  async company() { return (await this.pool.query("SELECT name, coalesce(address, '') address FROM company WHERE tenant_id = $1 ORDER BY created_at LIMIT 1", [DEFAULT_TENANT_ID])).rows[0] ?? { name: "", address: "" }; }
+
+  @Put("company") @Needs("settings.manage")
+  async setCompany(@CurrentUser() me: SessionUser, @Body() body: unknown) {
+    const b = parse(z.object({ name: z.string().trim().min(1).max(120), address: z.string().trim().max(500).default("") }), body);
+    return this.tx(async (c) => {
+      await c.query("UPDATE company SET name = $2, address = $3, updated_at = now() WHERE id = (SELECT id FROM company WHERE tenant_id = $1 ORDER BY created_at LIMIT 1)", [DEFAULT_TENANT_ID, b.name, b.address || null]);
+      await auditSql(c, "company.changed", me, null, {});
+      return { ok: true };
+    });
+  }
+
+  /** The departments and sites employees have, to choose from. */
+  @Get("people-groups") @Needs("attendance.view")
+  async peopleGroups() {
+    const of = async (col: "department" | "site") => (await this.pool.query(`SELECT min(btrim(${col})) v FROM employee WHERE tenant_id = $1 AND btrim(coalesce(${col}, '')) <> '' GROUP BY lower(btrim(${col})) ORDER BY 1`, [DEFAULT_TENANT_ID])).rows.map((x) => x.v as string);
+    return { departments: await of("department"), sites: await of("site") };
+  }
+
   // ---------- attendance rules ----------
   /** The company's rules in effect on `day` (today by default), and the history of changes. */
   @Get("rules") @Needs("attendance.view")
@@ -178,7 +210,8 @@ export class TimesheetSettingsController {
     const s = await loadSettings(this.pool);
     const on = day ?? localToday();
     const history = await this.pool.query(
-      `SELECT r.id, r.scope, r.scope_value "scopeValue", to_char(r.effective_from, 'YYYY-MM-DD') "effectiveFrom", r.rules, r.created_at "createdAt", u.display_name "byName"
+      `SELECT r.id, r.scope, r.scope_value "scopeValue", to_char(r.effective_from, 'YYYY-MM-DD') "effectiveFrom", r.rules, r.created_at "createdAt", u.display_name "byName",
+              CASE WHEN r.scope = 'employee' THEN (SELECT btrim(e.code || ' ' || e.name) FROM employee e WHERE e.id::text = r.scope_value) END "employeeLabel"
          FROM rule_setting r LEFT JOIN app_user u ON u.id = r.created_by WHERE r.tenant_id = $1 ORDER BY r.effective_from DESC, r.created_at DESC`, [DEFAULT_TENANT_ID]);
     return { day: on, rules: resolveRules(s.rules.filter((r) => r.scope === "company"), { id: "", site: null, department: null }, on), defaults: DEFAULT_RULES, history: history.rows };
   }
@@ -186,13 +219,18 @@ export class TimesheetSettingsController {
   /** A change from a date: earlier days keep the rules they had. */
   @Put("rules") @Needs("settings.manage")
   async setRules(@CurrentUser() me: SessionUser, @Body() body: unknown) {
-    const b = parse(z.object({ scope: Scope.default("company"), scopeValue: z.string().trim().max(80).default(""), effectiveFrom: Day, rules: RulesPatch }), body);
+    const b = parse(z.object({ scope: Scope.default("company"), scopeValue: z.string().trim().max(80).default(""), effectiveFrom: Day, rules: RulesPatch,
+      replace: z.boolean().default(false),     // these rules are all that differ from this date (none: back to everyone's rules)
+    }).refine((x) => (x.scope === "company" ? !x.scopeValue && !x.replace : !!x.scopeValue), { path: ["scopeValue"], message: "required" }), body);
     if (b.rules.noShiftHalfDayMinutes !== undefined && b.rules.noShiftFullDayMinutes !== undefined && b.rules.noShiftHalfDayMinutes > b.rules.noShiftFullDayMinutes)
       throw new AppError("validation_failed", 400, [{ field: "rules.noShiftHalfDayMinutes", problem: "above_full_day" }]);
     return this.tx(async (c) => {
+      // "packing" and "Packing" are one department: keep the spelling already used
+      if (b.scope !== "company") b.scopeValue = (await c.query("SELECT scope_value v FROM rule_setting WHERE tenant_id = $1 AND scope = $2 AND lower(scope_value) = lower($3) LIMIT 1", [DEFAULT_TENANT_ID, b.scope, b.scopeValue])).rows[0]?.v ?? b.scopeValue;
       // a second change from the same date adds to the first (overtime keys merge one by one)
       const cur = (await c.query(`SELECT rules FROM rule_setting WHERE tenant_id = $1 AND scope = $2 AND scope_value = $3 AND effective_from = $4 FOR UPDATE`,
         [DEFAULT_TENANT_ID, b.scope, b.scopeValue, b.effectiveFrom])).rows[0]?.rules ?? {};
+      if (b.replace) for (const k of Object.keys(cur)) delete cur[k];
       const merged = { ...cur, ...b.rules, ...(cur.overtime || b.rules.overtime ? { overtime: { ...cur.overtime, ...b.rules.overtime } } : {}) };
       await c.query(
         `INSERT INTO rule_setting (tenant_id, scope, scope_value, effective_from, rules, created_by) VALUES ($1, $2, $3, $4, $5, $6)

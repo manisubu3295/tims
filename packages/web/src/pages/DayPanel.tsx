@@ -145,6 +145,7 @@ function primary(d: Day): Exclude<Action, null>[] {
   const codes = d.exceptions.map((e) => e.code);
   if (codes.includes("missing_punch") || codes.includes("direction_mismatch")) return ["add_punch", "set_status"];
   if (codes.includes("leave_with_punches")) return ["leave", "set_status"];
+  if (codes.includes("ot_over_limit")) return ["approve_ot", "accept"];
   if (codes.includes("auto_shift_tie") || codes.includes("punch_outside_shift") || codes.includes("long_day")) return ["set_shift", "accept"];
   if (d.exceptions.length) return ["accept", "set_status"];
   if (d.otMinutes > 0 && d.otApprovedMinutes === null) return ["approve_ot"];

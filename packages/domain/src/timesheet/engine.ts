@@ -366,14 +366,16 @@ export function calculate(input: EmployeeInput): EmployeeResult {
 
 /** HR's decisions for the day, then whether the day can be counted. */
 function finish(r: DayResult, d: DayInput): DayResult {
-  const o = d.override;
+  const o = d.override, limit = d.rules.overtime.maxDailyMinutes;
+  const over = !!limit && r.otMinutes > limit && !o?.acceptExceptions && o?.otApprovedMinutes === undefined;
+  if (over) r.exceptions.push({ code: "ot_over_limit", detail: { minutes: r.otMinutes, limit: limit! } });
   if (o?.acceptExceptions) r.exceptions = r.exceptions.filter((e) => BLOCKING.includes(e.code));
   if (o?.status) {
     r.status = o.status; r.dayValue = o.status === "present" ? 1 : o.status === "half_day" ? 0.5 : 0;
     r.exceptions = []; r.overridden = true;
   }
   if (r.exceptions.some((e) => BLOCKING.includes(e.code)) && r.status !== "not_employed") { r.status = "exception"; r.dayValue = 0; }
-  if (r.otMinutes > 0) r.otApprovedMinutes = o?.otApprovedMinutes ?? (d.rules.overtime.requireApproval ? null : r.otMinutes);
+  if (r.otMinutes > 0) r.otApprovedMinutes = o?.otApprovedMinutes ?? (d.rules.overtime.requireApproval || over ? null : r.otMinutes);
   r.overridden = r.overridden || !!(o && (o.status || o.acceptExceptions || o.otApprovedMinutes !== undefined));
   return r;
 }

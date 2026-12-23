@@ -157,7 +157,8 @@
     "leave": "Leave and holidays",
     "checklist": "Checklist",
     "salary": "Salary setup",
-    "backup": "Backup"
+    "backup": "Backup",
+    "company": "Company"
   },
   "users": {
     "intro": "People who can sign in to TIMS on this PC.",
@@ -262,7 +263,9 @@
       "backup.settings_changed": "Changed backup settings",
       "backup.made": "Backup made",
       "backup.restored": "Backup restored",
-      "support.exported": "Saved a support file"
+      "support.exported": "Saved a support file",
+      "employee.imported": "Employees imported from a file",
+      "company.changed": "Company details changed"
     }
   },
   "account": {
@@ -381,7 +384,8 @@
     "folder_not_full": "Type the full path, such as E:\\TIMS backup.",
     "folder_unreachable": "TIMS cannot store files in this folder. Check that the disk is connected, the other PC is on, and the folder exists.",
     "same_disk": "This folder is on the same disk as TIMS. If that disk breaks, both copies are lost. Choose another disk.",
-    "copy_failed": "The backup is on this PC, but its second copy could not be stored. Check that the USB disk or the other PC is connected. TIMS keeps trying."
+    "copy_failed": "The backup is on this PC, but its second copy could not be stored. Check that the USB disk or the other PC is connected. TIMS keeps trying.",
+    "list_too_long": "This list has more than 20,000 rows. Split it into smaller files."
   },
   "range": {
     "all": "Everything in the file",
@@ -648,7 +652,43 @@
     "site": "Site",
     "siteHint": "Holidays and shifts can differ by site",
     "payGroup": "Pay group",
-    "payGroupDefault": "{name} (default)"
+    "payGroupDefault": "{name} (default)",
+    "import": "Import from Excel",
+    "download": "Download the list",
+    "importTitle": "Employees from Excel or CSV",
+    "importHelp": "New codes are added and known codes are updated. The easiest way: download the list, fill it in with Excel, and choose it here.",
+    "importFileHint": "Excel (.xlsx) or CSV, with one employee in each row",
+    "matchHelp": "{n} rows found. Check which column holds what.",
+    "matchHelp_one": "1 row found. Check which column holds what.",
+    "sheet": "Sheet",
+    "headingRow": "Row with the headings",
+    "headingRowHint": "0 if the file has no headings",
+    "columnN": "Column {n}",
+    "choose": "Choose the column",
+    "notInFile": "Not in this file",
+    "dateOrder": "Dates are written as",
+    "order_DMY": "Day, month, year",
+    "order_MDY": "Month, day, year",
+    "order_YMD": "Year, month, day",
+    "importCounts": "New: {add}. Changed: {update}. Already the same: {same}.",
+    "importNote": "Empty cells change nothing. A leaving date marks the person as left. Later files from the machines no longer change these people's details.",
+    "importProblems": "{n} rows have a problem and will be left out:",
+    "importProblems_one": "1 row has a problem and will be left out:",
+    "rowN": "Row {n}",
+    "problem_no_code": "no employee code ({value})",
+    "problem_repeated": "{value} is in the file more than once",
+    "problem_bad_date": "{value} is not a date TIMS can read",
+    "problem_left_before_joined": "leaves before joining ({value})",
+    "problem_unknown_pay_group": "there is no pay group called {value}",
+    "problem_too_long": "the text is too long: {value}",
+    "isNew": "New",
+    "fromTo": "{from} becomes {to}",
+    "emptyValue": "empty",
+    "sampleOnly": "The first {n} are shown.",
+    "importSave": "Save these employees",
+    "imported": "{add} added, {update} updated.",
+    "leftOut": "{n} rows were left out.",
+    "leftOut_one": "1 row was left out."
   },
   "status": {
     "present": "Present",
@@ -682,7 +722,8 @@
     "punch_outside_shift": "A punch falls outside the shift's hours.",
     "leave_with_punches": "On leave, but there are punches.",
     "punch_after_leaving": "Punches after the leaving date.",
-    "auto_shift_tie": "Two shifts fit the first punch equally. Choose the shift."
+    "auto_shift_tie": "Two shifts fit the first punch equally. Choose the shift.",
+    "ot_over_limit": "More overtime than the daily limit. Approve the hours to pay."
   },
   "att": {
     "tabDay": "Day",
@@ -889,7 +930,10 @@
     "reopenHelp": "Only for a mistake found before salary is paid. The period can then be corrected and approved again.",
     "reopenConfirm": "Reopen",
     "reopened": "Period reopened.",
-    "isLocked": "locked"
+    "isLocked": "locked",
+    "overWeekly": "{n} people have more overtime than the weekly limit. Check them before you approve.",
+    "overWeekly_one": "1 person has more overtime than the weekly limit. Check it before you approve.",
+    "overWeeklyLine": "week from {from}, {hours} (limit {limit})"
   },
   "shifts": {
     "intro": "Each shift sets the working hours, grace and full and half day. A shift may have any number of breaks.",
@@ -922,7 +966,15 @@
     "earlyWindow": "Before the start",
     "lateWindow": "After the end",
     "stopUsing": "Stop using this shift",
-    "stopUsingHint": "Past days keep it. It can no longer be chosen."
+    "stopUsingHint": "Past days keep it. It can no longer be chosen.",
+    "suggest": "Suggest from punches",
+    "suggestTitle": "Shift times seen in the punches",
+    "suggestHelp": "From the last 45 days, to the nearest half hour. Check the times with the people who know, then save.",
+    "suggestNone": "There are not enough punches yet to see a pattern.",
+    "suggestSeen": "{n} people, {percent}% of the days worked",
+    "suggestExists": "You already have a shift with these times.",
+    "suggestUse": "Use these times",
+    "suggestSeen_one": "1 person, {percent}% of the days worked"
   },
   "breaks": {
     "add": "Add a break",
@@ -1032,7 +1084,11 @@
     "applyFromHint": "Earlier days keep their rules. Locked periods never change.",
     "save": "Save rules",
     "saved": "Rules saved from {from}.",
-    "otRatesLater": "Overtime pay rates are part of each salary structure."
+    "otRatesLater": "Overtime pay rates are part of each salary structure.",
+    "otMaxDay": "Overtime limit a day",
+    "otMaxWeek": "Overtime limit a week",
+    "otMaxHint": "Hours. Empty means no limit.",
+    "otMaxNote": "Hours over a limit are never cut. A day over the limit goes to HR to approve. A week over it is shown before you approve the period."
   },
   "groups": {
     "title": "Pay groups",
@@ -1178,7 +1234,8 @@
     "diff_times_differ": "Times differ",
     "compareFoot": "{n} of {total} employee days differ. TIMS uses the punches; eSSL's result is shown only for checking.",
     "compareSame": "All {n} employee days match.",
-    "compareNone": "No eSSL results for these days. Import the eSSL Access file first."
+    "compareNone": "No eSSL results for these days. Import the eSSL Access file first.",
+    "salaryLink": "Payslips, the wage register and the payroll summary are in Salary"
   },
   "salary": {
     "runs": "Salary runs",
@@ -1628,5 +1685,31 @@
     "title": "How to use TIMS.",
     "contents": "Contents",
     "open": "Help"
+  },
+  "company": {
+    "help": "The name printed on reports and payslips.",
+    "name": "Company name",
+    "address": "Address",
+    "saved": "Company saved."
+  },
+  "exceptions": {
+    "title": "Different rules for some people",
+    "help": "For a department, a site or one person. What you do not change here follows the rules above.",
+    "add": "Add different rules",
+    "none": "Everyone follows the rules above.",
+    "offDays": "Weekly off: {days}",
+    "noOff": "none",
+    "ownOff": "Other weekly off days",
+    "otAsk": "HR must approve overtime",
+    "otNoAsk": "Overtime is paid without approval",
+    "noLimit": "no limit",
+    "limitHint": "Hours. 0 means no limit.",
+    "same": "Same as everyone",
+    "leaveEmpty": "Change only what is different. These rules replace any earlier different rules for the same people.",
+    "saved": "Different rules saved from {from}.",
+    "stop": "Stop",
+    "stopFrom": "Same rules as everyone from",
+    "stopConfirm": "Stop these rules",
+    "stopped": "These people follow everyone's rules from that date."
   }
 }

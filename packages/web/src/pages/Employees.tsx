@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { Dialog, ErrorNotice, Field, Notice } from "../components/ui";
 import { day, num, wallClock } from "../format";
+import { EmployeeImport, downloadEmployees } from "./EmployeeImport";
 import { Pager } from "./Punches";
 
 interface Counts { all: number; missingNames: number }
@@ -50,20 +51,28 @@ function AllEmployees() {
   const [q, setQ] = useState(""), [search, setSearch] = useState(""), [page, setPage] = useState(1);
   const { data, error, load } = useEmployees("all", q, page);
   const [editing, setEditing] = useState<EmployeeRow | "new" | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [problem, setProblem] = useState<unknown>(null);
   const [message, setMessage] = useState<string | null>(null);
   if (!data) return <ErrorNotice error={error} />;
   return (
     <div>
       <div className="page-head">
         <p className="muted">{data.counts.all === 0 ? t("employees.emptyHelp") : t("employees.intro", { n: num(data.counts.all, loc) })}</p>
-        {can("employees.manage") && <button className="btn quiet" onClick={() => { setMessage(null); setEditing("new"); }}>{t("employees.add")}</button>}
+        {can("employees.manage") && (
+          <div className="actions">
+            <button className="btn quiet" onClick={() => { setMessage(null); setEditing("new"); }}>{t("employees.add")}</button>
+            <button className="btn quiet" onClick={() => { setMessage(null); setImporting(true); }}>{t("employees.import")}</button>
+            {data.counts.all > 0 && <button className="btn quiet" onClick={() => { setProblem(null); downloadEmployees(t).catch(setProblem); }}>{t("employees.download")}</button>}
+          </div>
+        )}
       </div>
       {message && <Notice kind="success">{message}</Notice>}
       <form className="filters" onSubmit={(e) => { e.preventDefault(); setPage(1); setQ(search.trim()); }}>
         <Field label={t("employees.search")} value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className="actions"><button className="btn quiet" type="submit">{t("punches.find")}</button></div>
       </form>
-      <ErrorNotice error={error} />
+      <ErrorNotice error={error ?? problem} />
       {data.employees.length > 0 && (
         <div className="table-wrap" style={{ marginTop: "var(--s4)" }}>
           <table className="responsive">
@@ -83,6 +92,7 @@ function AllEmployees() {
         </div>
       )}
       <Pager page={page} pages={Math.max(1, Math.ceil(data.total / 50))} onPage={setPage} />
+      {importing && <EmployeeImport onClose={() => setImporting(false)} onDone={(m) => { setImporting(false); setMessage(m); void load(); }} />}
       {editing && <EditEmployee employee={editing === "new" ? null : editing} onClose={() => setEditing(null)}
         onSaved={(m) => { setEditing(null); setMessage(m); void load(); }} />}
     </div>

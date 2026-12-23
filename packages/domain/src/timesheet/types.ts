@@ -41,6 +41,9 @@ export interface OvertimeRules {
   basis: "daily" | "weekly";
   weeklyThresholdMinutes: number; // weekly basis only
   requireApproval: boolean;
+  /** Overtime beyond a limit is never cut: a day over it goes to HR and needs approval; a week over it is shown before the period is approved. */
+  maxDailyMinutes?: number | null;
+  maxWeeklyMinutes?: number | null;
 }
 
 export interface Rules {
@@ -65,7 +68,7 @@ export const DEFAULT_RULES: Rules = {
   weeklyOffDays: [0],
   offDayWork: "overtime",
   holidayWork: "overtime",
-  overtime: { minMinutes: 30, roundingMinutes: 30, basis: "daily", weeklyThresholdMinutes: 48 * 60, requireApproval: true },
+  overtime: { minMinutes: 30, roundingMinutes: 30, basis: "daily", weeklyThresholdMinutes: 48 * 60, requireApproval: true, maxDailyMinutes: null, maxWeeklyMinutes: null },
   longDayMinutes: 16 * 60,
   noShiftFullDayMinutes: 8 * 60,
   noShiftHalfDayMinutes: 4 * 60,
@@ -120,7 +123,7 @@ export type DayStatus =
 
 export const EXCEPTION_CODES = [
   "missing_punch", "direction_mismatch", "mixed_pairing", "break_needs_alternate", "long_break",
-  "long_day", "punch_outside_shift", "leave_with_punches", "punch_after_leaving", "auto_shift_tie",
+  "long_day", "punch_outside_shift", "leave_with_punches", "punch_after_leaving", "auto_shift_tie", "ot_over_limit",
 ] as const;
 export type ExceptionCode = (typeof EXCEPTION_CODES)[number];
 /** Exceptions that leave no usable result: HR must add a punch or set the day. */

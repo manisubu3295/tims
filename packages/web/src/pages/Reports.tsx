@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { useAuth } from "../auth";
 import { api, type DayStatus, type EmployeeRow, type Totals } from "../api";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { ErrorNotice, Field } from "../components/ui";
@@ -95,6 +96,7 @@ export function Reports() {
   const to = kind === "daily" ? from : params.get("to") ?? dr.to;
   const employeeId = params.get("employeeId");
   const [employee, setEmployee] = useState<EmployeeRow | null>(null);
+  const { can } = useAuth();
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -138,6 +140,7 @@ export function Reports() {
               </>}
         {kind === "employee" && <EmployeePick value={employee} onPick={(e) => { setEmployee(e); set({ employeeId: e?.id ?? null }); }} />}
       </div>
+      {can("salary.view") && <p className="small" style={{ marginTop: "var(--s4)" }}><Link to="/salary">{t("reports.salaryLink")}</Link></p>}
       <ErrorNotice error={error} />
       {kind === "employee" && !employeeId && <p className="muted" style={{ marginTop: "var(--s5)" }}>{t("reports.pickEmployee")}</p>}
       {!report && !error && (kind !== "employee" || employeeId) && <p className="muted" role="status" style={{ marginTop: "var(--s5)" }}>{t("app.loading")}</p>}

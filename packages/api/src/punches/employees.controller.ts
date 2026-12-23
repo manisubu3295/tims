@@ -62,9 +62,9 @@ export class EmployeesController {
   async create(@CurrentUser() me: SessionUser, @Body() body: unknown) {
     const b = parse(EmployeeFields.extend({ code: Code }), body);
     const r = await this.pool.query(
-      `INSERT INTO employee (tenant_id, code, name, status, department, joined_on, left_on, edited_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, now()) RETURNING id`,
-      [DEFAULT_TENANT_ID, b.code, b.name ?? "", b.status ?? "active", b.department ?? null, b.joinedOn ?? null, b.leftOn ?? null]).catch(uniqueViolation);
+      `INSERT INTO employee (tenant_id, code, name, status, department, joined_on, left_on, site, pay_group_id, edited_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now()) RETURNING id`,
+      [DEFAULT_TENANT_ID, b.code, b.name ?? "", b.status ?? "active", b.department ?? null, b.joinedOn ?? null, b.leftOn ?? null, b.site || null, b.payGroupId ?? null]).catch(uniqueViolation);
     await auditSql(this.pool, "employee.created", me, { type: "employee", id: r.rows[0].id });
     return { id: r.rows[0].id };
   }

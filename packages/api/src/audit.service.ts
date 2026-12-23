@@ -9,7 +9,7 @@ export type AuditAction =
   | "setup.completed" | "user.created" | "user.updated" | "user.disabled" | "user.enabled" | "user.password_reset"
   | "recovery_code.regenerated" | "settings.changed"
   | "source.created" | "source.renamed" | "source.reading_changed" | "machine.updated" | "import.completed" | "upload.discarded"
-  | "employee.created" | "employee.updated" | "enrolment.linked" | "enrolment.unlinked"
+  | "employee.created" | "employee.updated" | "employee.imported" | "company.changed" | "enrolment.linked" | "enrolment.unlinked"
   | "machine.complete_set" | "shift.created" | "shift.updated" | "shift.assigned" | "shift.assignment_ended" | "rules.changed"
   | "holiday.added" | "holiday.removed" | "leave_type.created" | "leave_type.updated" | "pay_group.created" | "pay_group.updated"
   | "settings.confirmed" | "settings.unconfirmed" | "attendance.corrected" | "attendance.correction_withdrawn" | "attendance.ot_approved"

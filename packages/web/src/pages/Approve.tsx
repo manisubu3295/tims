@@ -4,7 +4,7 @@ import { api, type PayGroup, type PeriodCheck, type PeriodRow, type TimesheetPag
 import { useAuth } from "../auth";
 import { LOCALE, useI18n } from "../i18n/i18n";
 import { ErrorNotice, Field, Notice } from "../components/ui";
-import { day, instant, num, today, wallClock } from "../format";
+import { day, hhmm, instant, num, today, wallClock } from "../format";
 
 /** Approve and lock a pay period. Exceptions block it; missing machine data blocks it unless the Admin overrides with a reason. */
 export function Approve() {
@@ -115,6 +115,9 @@ export function Approve() {
                 <Link to={`/reports?kind=overtime&from=${check.from}&to=${check.to}`}>{t("approve.seeOt")}</Link></span>
             )}
             {check.otToApprove > 0 && <span className="muted small">{t("approve.otHelp")}</span>}
+            {check.overWeekly.length > 0 && <>
+              <span>{t("approve.overWeekly", { n: num(check.overWeekly.length, loc) })}</span>
+              <ul className="plain small">{check.overWeekly.slice(0, 20).map((x) => <li key={x.code + x.from}>{x.code} {x.name}: {t("approve.overWeeklyLine", { from: day(x.from, loc), hours: hhmm(x.otMinutes), limit: hhmm(x.limit) })}</li>)}</ul></>}
           </li>
         </ol>
       )}
